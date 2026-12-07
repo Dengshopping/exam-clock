@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 考场时钟：C# + .NET 8 + Windows Forms + WebView2 -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- 允许在非 Windows 系统上编译 Windows 程序 -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>ExamClock</AssemblyName>
+    <RootNamespace>ExamClock</RootNamespace>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationDefaultFont>Microsoft YaHei UI, 9pt</ApplicationDefaultFont>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>1.0.0</Version>
+    <Product>考场时钟</Product>
+    <AssemblyTitle>考场时钟</AssemblyTitle>
+    <Company>ExamClock</Company>
+    <Copyright>ExamClock</Copyright>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+    <!-- 不复制 WebView2 的 xml 文档文件 -->
+    <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
+    <NoWarn>$(NoWarn);MSB3277</NoWarn>
+  </PropertyGroup>
+
+  <!-- 发布设置：单文件、自带 .NET 运行库（用户电脑无需安装 .NET） -->
+  <PropertyGroup>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+    <PublishReadyToRun>false</PublishReadyToRun>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 时钟网页和图标嵌入 exe，运行时不依赖外部文件 -->
+    <EmbeddedResource Include="Web\index.html" LogicalName="ExamClock.Web.index.html" />
+    <EmbeddedResource Include="Assets\app.ico" LogicalName="ExamClock.Assets.app.ico" />
+  </ItemGroup>
+
+</Project>
