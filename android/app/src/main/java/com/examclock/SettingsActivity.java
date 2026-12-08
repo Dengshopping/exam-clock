@@ -35,6 +35,7 @@ import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.TimePicker;
+import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
@@ -52,7 +53,7 @@ public class SettingsActivity extends Activity {
     private Settings settings;
     private ClockView preview;
     private LinearLayout examList;
-    private TextView examCount, wallpaperStatus;
+    private TextView examCount, examNotice, wallpaperStatus;
     private Button exitWallpaperBtn;
 
     @Override protected void onCreate(Bundle b) {
@@ -136,6 +137,9 @@ public class SettingsActivity extends Activity {
         examCount = text("", 13, MUTED, false);
         examCount.setPadding(0, dp(14), 0, dp(6));
         root.addView(examCount);
+        examNotice = text("", 13, ACCENT, false);
+        examNotice.setPadding(0, 0, 0, dp(8));
+        root.addView(examNotice);
         examList = new LinearLayout(this);
         examList.setOrientation(LinearLayout.VERTICAL);
         examList.setBackground(border());
@@ -305,6 +309,19 @@ public class SettingsActivity extends Activity {
             empty.setPadding(dp(14), dp(16), dp(14), dp(16));
             examList.addView(empty);
         }
+        // 提示：壁纸只在考试“当天”显示考试信息，今天没有考试时只显示时间和日期
+        String notice = "";
+        if (!settings.exams.isEmpty() && todayCount == 0) {
+            ExamSession nxt = null;
+            for (ExamSession e : settings.exams) if (e.date.compareTo(today) > 0) { nxt = e; break; } // 列表已按日期排序
+            notice = nxt != null
+                    ? "今天（" + today + "）没有考试，所以壁纸现在只显示时间和日期。最近的一场在 " + nxt.date + "：" + nxt.subject + " " + nxt.start + "–" + nxt.end + "，到那天才会显示。"
+                    : "今天（" + today + "）没有考试，所以壁纸现在只显示时间和日期。";
+        } else if (!settings.exams.isEmpty() && !settings.examEnabled) {
+            notice = "“在画面上显示考试信息”已关闭，壁纸只显示时间和日期。";
+        }
+        examNotice.setText(notice);
+        examNotice.setVisibility(notice.length() > 0 ? View.VISIBLE : View.GONE);
         examCount.setText("共 " + settings.exams.size() + " 场，今天 " + todayCount + " 场（点一场可修改或删除）");
     }
 
@@ -372,6 +389,8 @@ public class SettingsActivity extends Activity {
                 commit();
                 refreshList();
                 dlg.dismiss();
+                if (!w.date.equals(Snapshot.now().dateKey))
+                    Toast.makeText(SettingsActivity.this, "这场考试的日期是 " + w.date + "，到那天壁纸才会显示它（今天只显示时间）", Toast.LENGTH_LONG).show();
             }
         });
         if (editing != null) {
