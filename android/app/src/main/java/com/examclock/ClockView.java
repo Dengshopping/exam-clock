@@ -16,9 +16,11 @@ final class ClockView extends View {
         @Override public void run() {
             if (!ticking) return;
             invalidate();
+            postDelayed(fadeFrame, 50); postDelayed(fadeFrame, 100); postDelayed(fadeFrame, 155); // 秒数淡入的中间帧
             schedule();
         }
     };
+    private final Runnable fadeFrame = new Runnable() { @Override public void run() { if (ticking) invalidate(); } };
 
     ClockView(Context c) {
         super(c);
@@ -50,7 +52,7 @@ final class ClockView extends View {
 
     private void stop() {
         ticking = false;
-        removeCallbacks(tick);
+        removeCallbacks(tick); removeCallbacks(fadeFrame);
     }
 
     @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); if (getWindowVisibility() == VISIBLE) start(); }

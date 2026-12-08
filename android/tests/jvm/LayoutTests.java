@@ -120,6 +120,23 @@ class LayoutTests {
             }
         } });
 
+        LogicTest.test("秒数强调色：只有秒的两个数字用电光紫并带淡淡发光；时/分/冒号保持主色；浅色加深", new LogicTest.T() { public void run() {
+            for (String theme : new String[] {"dark", "light"}) {
+                Settings s = base(); s.examEnabled = false; s.theme = theme;
+                ClockLayout.Palette p = ClockLayout.Palette.of(theme);
+                LogicTest.eq(p.accent, theme.equals("dark") ? 0xFF9D6BFF : 0xFF7C4DFF);
+                LogicTest.ok((p.glow >>> 24) <= 0.25 * 255 && (p.glow >>> 24) > 0, "发光透明度");
+                ClockLayout.Result r = ClockLayout.build(1080, 2400, Snapshot.of(D, 10 * 3600 + 5 * 60 + 9), s, null, M);
+                int acc = 0, main = 0;
+                for (ClockLayout.Item it : r.items) {
+                    if (it.kind != ClockLayout.TEXT) continue;
+                    if (it.color == p.accent) { acc++; LogicTest.ok(it.fade && it.glow == p.glow && (it.text.equals("0") || it.text.equals("9")), "强调色只给秒的数字：" + it.text); }
+                    if (it.color == p.fg) { main++; LogicTest.ok(!it.fade && it.glow == 0, "主色元素不淡入不发光"); }
+                }
+                LogicTest.eq(acc, 2); LogicTest.ok(main >= 6, "时、分、两个冒号保持主色：" + main);
+            }
+        } });
+
         LogicTest.test("时间不显示秒 / 12 小时制：文字正确", new LogicTest.T() { public void run() {
             Settings s = base(); s.examEnabled = false; s.hour12 = true; s.showSeconds = false;
             ClockLayout.Result r = ClockLayout.build(1080, 2400, Snapshot.of(D, 15 * 3600 + 5 * 60 + 9), s, null, M);

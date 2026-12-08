@@ -66,7 +66,7 @@
 
 **时钟画面的颜色**：用记事本打开 `src/ExamClock/Web/index.html`。
 - 第 20 行起是**深色主题**（`:root, body.theme-dark { ... }`），第 30 行起是**浅色主题**（`body.theme-light { ... }`）。
-- `--bg` 是背景色，`--fg` 是时间数字颜色，`--accent` 是进度条强调色，`--warn` 是最后几分钟的琥珀提醒色。颜色用 `#RRGGBB` 写法。
+- `--bg` 是背景色，`--fg` 是时间数字颜色，`--accent` 是“秒”的强调色（深色 `#9D6BFF`，浅色加深为 `#7C4DFF`，`--accent-glow` 是它淡淡的发光），`--bar` 是进度条颜色，`--warn` 是最后几分钟的琥珀提醒色。颜色用 `#RRGGBB` 写法。
 - 改了 `--bg` 的话，请同时修改 `src/ExamClock/UI/Theme.cs` 第 12 行 `ClockBackground` 里对应的颜色（这是网页加载前那一瞬间的底色，两边一致才不会闪）。
 
 **字号**：

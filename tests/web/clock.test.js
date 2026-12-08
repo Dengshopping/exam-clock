@@ -176,6 +176,25 @@ const twoExams = {
     assert.equal((await snap(p)).state, 'running');
   });
 
+  await test('秒数强调色：只有秒的数字用电光紫，时/分/冒号保持主色；浅色加深；发光透明度 ≤ 0.25；变化时换动画名', async (p) => {
+    await open(p, `${D}T10:05:00`, {});
+    const css = () => p.evaluate(() => {
+      const c = (id) => getComputedStyle(document.getElementById(id));
+      const colons = [...document.querySelectorAll('#time .colon')].map(e => getComputedStyle(e).color);
+      return { ss: c('ss').color, hh: c('hh').color, mm: c('mm').color, colons, shadow: c('ss').textShadow, dur: c('ss').animationDuration, name: c('ss').animationName };
+    });
+    let r = await css();
+    assert.equal(r.ss, 'rgb(157, 107, 255)'); assert.equal(r.hh, 'rgb(242, 243, 245)'); assert.equal(r.mm, 'rgb(242, 243, 245)');
+    assert.ok(r.colons.length === 2 && r.colons.every(x => x === 'rgb(242, 243, 245)'), '冒号保持主色：' + r.colons);
+    const alpha = (sh) => parseFloat(/rgba\([^)]*,\s*([\d.]+)\)/.exec(sh)[1]);
+    assert.ok(alpha(r.shadow) <= 0.25 && alpha(r.shadow) > 0, r.shadow);
+    assert.equal(r.dur, '0.15s');
+    const n0 = r.name; await p.clock.runFor(1000); r = await css();
+    assert.notEqual(r.name, n0, '秒数变化时动画名交替，重新播放淡入');
+    await p.evaluate(() => window.examClock.applyConfig({ theme: 'light' })); r = await css();
+    assert.equal(r.ss, 'rgb(124, 77, 255)', '浅色背景加深到 #7C4DFF'); assert.ok(alpha(r.shadow) <= 0.25);
+  });
+
   await test('倒计时：今天没有考试时显示“距 X 考试还有 N 天”，按日历天数算', async (p) => {
     const cd = (pg) => pg.evaluate(() => { const e = document.getElementById('countdown'); return e.hidden ? '' : e.textContent; });
     await open(p, `${D}T23:50:00`, { exams: [

@@ -14,7 +14,9 @@
    --fg3       更次要的文字（日期、时间段）
    --line      分隔线
    --track     进度条底色
-   --accent    强调色（进度条、低饱和灰蓝）
+   --accent    强调色（只用于“秒”的数字：电光紫；浅色背景下加深以保证对比度）
+   --accent-glow  秒数的发光色（同色，透明度 ≤ 0.25）
+   --bar       进度条颜色（低饱和灰蓝）
    --warn      最后几分钟的提醒色（琥珀色）
    ===================================================================== */
 :root, body.theme-dark {
@@ -24,7 +26,9 @@
   --fg3:    #7D838B;
   --line:   #24272B;
   --track:  #24272B;
-  --accent: #8FA6C4;
+  --accent: #9D6BFF;
+  --accent-glow: rgba(157, 107, 255, 0.22);
+  --bar:    #8FA6C4;
   --warn:   #E3A64B;
 }
 body.theme-light {
@@ -34,7 +38,9 @@ body.theme-light {
   --fg3:    #80858C;
   --line:   #E1E1DD;
   --track:  #E3E3DF;
-  --accent: #4E6A8F;
+  --accent: #7C4DFF;
+  --accent-glow: rgba(124, 77, 255, 0.18);
+  --bar:    #4E6A8F;
   --warn:   #B26F12;
 }
 
@@ -109,7 +115,9 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
   color: var(--fg);
 }
 #time .colon { padding: 0 0.02em; position: relative; top: -0.06em; }
-#time .sec   { color: var(--fg); }
+#time .sec   { color: var(--accent); text-shadow: 0 0 0.28em var(--accent-glow); animation: 150ms ease-out both; }
+@keyframes secFadeA { from { opacity: 0.35; } to { opacity: 1; } }
+@keyframes secFadeB { from { opacity: 0.35; } to { opacity: 1; } }
 #ampm {
   font-family: var(--font-cn);
   font-size: calc(var(--t) * 0.16);
@@ -180,7 +188,7 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
 #bar[hidden] { display: none; }
 #bar-fill {
   height: 100%; width: 100%;
-  background: var(--accent);
+  background: var(--bar);
   transform-origin: left center;
   transform: scaleX(0);
 }
@@ -270,6 +278,7 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
   let lastFitKey = "";
   let lastExamState = null; // 用于检测“进入最后 N 分钟”的瞬间，播放一次提示音
   const textCache = new Map();
+  let secFlip = false;      // 秒数淡入：交替两个动画名
 
   const $ = (id) => document.getElementById(id);
   const host = (window.chrome && window.chrome.webview) ? window.chrome.webview : null;
@@ -399,7 +408,13 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
     }
     setHidden("ampm", !cfg.hour12);
     setText("mm", pad(now.mi));
-    setText("ss", pad(now.s));
+    const ssText = pad(now.s);
+    if (textCache.get("ss") !== ssText) {
+      // 秒数变化：约 150ms 的轻微淡入（只动透明度，不闪烁）。交替使用两个同样的动画名即可重新播放，不需要强制重排
+      secFlip = !secFlip;
+      $("ss").style.animationName = secFlip ? "secFadeA" : "secFadeB";
+    }
+    setText("ss", ssText);
     setHidden("secwrap", !cfg.showSeconds);
     setText("date", now.y + "年" + now.mo + "月" + now.da + "日 " + WEEK[now.wd]);
 

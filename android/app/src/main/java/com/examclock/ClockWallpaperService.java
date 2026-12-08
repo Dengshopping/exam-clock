@@ -34,9 +34,11 @@ public class ClockWallpaperService extends WallpaperService {
         private final Runnable ticker = new Runnable() {
             @Override public void run() {
                 drawFrame();
+                handler.postDelayed(fade, 50); handler.postDelayed(fade, 100); handler.postDelayed(fade, 155); // 秒数淡入的中间帧
                 scheduleNext();
             }
         };
+        private final Runnable fade = new Runnable() { @Override public void run() { if (visible) drawFrame(); } };
 
         // 保存设置后（设置页在同一个进程里）立即重新读取并重画
         private final SharedPreferences.OnSharedPreferenceChangeListener prefListener =
@@ -72,7 +74,7 @@ public class ClockWallpaperService extends WallpaperService {
         }
 
         @Override public void onDestroy() {
-            handler.removeCallbacks(ticker);
+            handler.removeCallbacks(ticker); handler.removeCallbacks(fade);
             SettingsStore.prefs(getApplicationContext()).unregisterOnSharedPreferenceChangeListener(prefListener);
             try { unregisterReceiver(timeReceiver); } catch (Exception ignored) { }
             super.onDestroy();
@@ -80,7 +82,7 @@ public class ClockWallpaperService extends WallpaperService {
 
         @Override public void onVisibilityChanged(boolean v) {
             visible = v;
-            handler.removeCallbacks(ticker);
+            handler.removeCallbacks(ticker); handler.removeCallbacks(fade);
             if (v) {
                 // 重新可见（亮屏、回到桌面）：先清理过期场次，再立即按当前系统时间重画
                 SettingsStore.purgeExpired(getApplicationContext());
@@ -99,7 +101,7 @@ public class ClockWallpaperService extends WallpaperService {
 
         @Override public void onSurfaceDestroyed(SurfaceHolder holder) {
             visible = false;
-            handler.removeCallbacks(ticker);
+            handler.removeCallbacks(ticker); handler.removeCallbacks(fade);
             super.onSurfaceDestroyed(holder);
         }
 

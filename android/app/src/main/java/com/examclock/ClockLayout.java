@@ -14,18 +14,19 @@ public final class ClockLayout {
     // =====================================================================
     // 配色（想改颜色就改这里）：格式 0xAARRGGBB
     //   bg 背景  fg 时间数字  fg2 次要文字  fg3 更次要的文字  line 分隔线
-    //   track 进度条底色  accent 强调色（进度条）  warn 最后几分钟的琥珀色
+    //   track 进度条底色  bar 进度条颜色  accent 强调色（只用于“秒”的数字，电光紫）  glow 秒数的发光色（透明度 ≤ 0.25）
+    //   warn 最后几分钟的琥珀色
     // =====================================================================
     public static final class Palette {
-        public int bg, fg, fg2, fg3, line, track, accent, warn;
+        public int bg, fg, fg2, fg3, line, track, bar, accent, glow, warn;
         public static Palette of(String theme) {
             Palette p = new Palette();
             if ("light".equals(theme)) {
                 p.bg = 0xFFF6F6F4; p.fg = 0xFF111214; p.fg2 = 0xFF4A4F55; p.fg3 = 0xFF80858C;
-                p.line = 0xFFE1E1DD; p.track = 0xFFE3E3DF; p.accent = 0xFF4E6A8F; p.warn = 0xFFB26F12;
+                p.line = 0xFFE1E1DD; p.track = 0xFFE3E3DF; p.bar = 0xFF4E6A8F; p.accent = 0xFF7C4DFF; p.glow = 0x2E7C4DFF; p.warn = 0xFFB26F12; // 浅色背景：强调色加深，保证对比度
             } else {
                 p.bg = 0xFF0E0F11; p.fg = 0xFFF2F3F5; p.fg2 = 0xFFB4B9C0; p.fg3 = 0xFF7D838B;
-                p.line = 0xFF24272B; p.track = 0xFF24272B; p.accent = 0xFF8FA6C4; p.warn = 0xFFE3A64B;
+                p.line = 0xFF24272B; p.track = 0xFF24272B; p.bar = 0xFF8FA6C4; p.accent = 0xFF9D6BFF; p.glow = 0x389D6BFF; p.warn = 0xFFE3A64B;
             }
             return p;
         }
@@ -41,6 +42,8 @@ public final class ClockLayout {
         public float x, y, w, h, size, radius;
         public int color, align;
         public boolean bold;
+        public int glow;       // 发光色（ARGB，0 表示没有）
+        public boolean fade;   // 数字变化时轻微淡入（秒数）
     }
 
     public static final class Result {
@@ -127,7 +130,9 @@ public final class ClockLayout {
         x = cells(out, mm, x, base, t, dig, colon, pal.fg);
         if (st.showSeconds) {
             x = colonAt(out, x, base, t, colon, pal.fg);
-            cells(out, ss, x, base, t, dig, colon, pal.fg);
+            int from = out.size();
+            cells(out, ss, x, base, t, dig, colon, pal.accent); // 冒号保持主色，只有秒的数字用强调色
+            for (int i = from; i < out.size(); i++) { out.get(i).glow = pal.glow; out.get(i).fade = true; }
         }
         y = base + 0.06f * t;
 
@@ -221,7 +226,7 @@ public final class ClockLayout {
             float bh = Math.max(3f, 0.018f * t);
             out.add(rect(x0, y, bw, bh, pal.track, bh / 2));
             float fw = (float) (bw * Math.max(0, Math.min(1, info.progress)));
-            if (fw >= 1) out.add(rect(x0, y, fw, bh, warn ? pal.warn : pal.accent, bh / 2));
+            if (fw >= 1) out.add(rect(x0, y, fw, bh, warn ? pal.warn : pal.bar, bh / 2));
             y += bh;
         }
 
