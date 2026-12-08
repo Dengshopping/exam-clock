@@ -27,6 +27,7 @@ internal sealed class AppController : ApplicationContext
     private readonly System.Windows.Forms.Timer _tzTimer = new() { Interval = 15000 };
     private readonly System.Windows.Forms.Timer _saveTimer = new() { Interval = 800 };
     private int _lastTz;
+    private DateTime _lastDay = DateTime.Today;
     private SettingsForm? _settingsDialog;
     private bool _switching;
 
@@ -36,6 +37,8 @@ internal sealed class AppController : ApplicationContext
         Settings = _store.Load();
         bool autostart = args.Any(a => a.Equals("--autostart", StringComparison.OrdinalIgnoreCase));
         Log.Info($"启动 v{Application.ProductVersion} Windows {NativeMethods.RealOsVersion()} 参数=[{string.Join(" ", args)}] 设置={_store.FilePath}");
+
+        PurgeExpired();
 
         // 开机自启：以注册表实际状态为准；若 exe 被移动过位置则自动更新启动项路径
         if (Settings.AutoStart && !AutoStart.IsEnabled()) AutoStart.Set(true);
@@ -86,6 +89,7 @@ internal sealed class AppController : ApplicationContext
     private void ApplySettings()
     {
         Settings.Normalize();
+        PurgeExpired();
         var bg = Theme.ClockBackground(Settings.Theme);
         _clock.ApplyTheme(bg);
         if (!_clock.IsFullscreen)
@@ -232,8 +236,27 @@ internal sealed class AppController : ApplicationContext
         ResyncAll();
     }
 
+    /// <summary>“自动删除过期场次”：删除日期早于今天的场次（静默进行，不弹任何提示）</summary>
+    private bool PurgeExpired()
+    {
+        if (!Settings.AutoDeleteExpired) return false;
+        int n = ExamRules.RemoveExpired(Settings.Exams, DateOnly.FromDateTime(DateTime.Today));
+        if (n > 0) Log.Info($"自动删除了 {n} 场过期的考试");
+        return n > 0;
+    }
+
     private void CheckTimeZone()
     {
+        if (DateTime.Today != _lastDay) // 过了午夜（或系统日期被修改）
+        {
+            _lastDay = DateTime.Today;
+            if (PurgeExpired())
+            {
+                SaveNow();
+                _clock.Surface.PostConfig(WebConfig(_clock.IsFullscreen));
+                _wallpaper.UpdateConfig(WebConfig(false), Theme.ClockBackground(Settings.Theme));
+            }
+        }
         int tz = ClockSurface.CurrentTzOffset(); // 夏令时切换等
         if (tz != _lastTz) { _lastTz = tz; ResyncAll(); }
     }

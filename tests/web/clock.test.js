@@ -98,7 +98,7 @@ const twoExams = {
     await runTo(p, `${D}T10:20:00`);
     s = await snap(p);
     assert.equal(s.state, 'ended'); assert.equal(s.value, '考试结束'); assert.equal(s.subject, '数学');
-    assert.equal(s.next, '下一场  英语  10:30 – 10:40'); assert.equal(s.barHidden, true);
+    assert.equal(s.next, '后续：英语 10:30–10:40'); assert.equal(s.barHidden, true);
 
     await runTo(p, `${D}T10:29:59`);
     s = await snap(p); assert.equal(s.state, 'ended', 'nextLead=0：考试结束保持到下一场开始前');
@@ -128,6 +128,41 @@ const twoExams = {
   await test('开考前很久：显示 X 小时 Y 分钟', async (p) => {
     await open(p, `${D}T07:35:00`, { exams: [{ date: D, subject: '语文', start: '09:00', end: '11:30' }] });
     const s = await snap(p); assert.equal(s.value, '1小时 25分钟');
+  });
+
+  await test('后续场次：列出今天剩下的（不含当前这一场），随考试推进逐场减少', async (p) => {
+    const three = { ...twoExams, warnMinutes: 5, exams: [
+      { date: D, subject: '语文', start: '09:00', end: '10:00' },
+      { date: D, subject: '数学', start: '10:20', end: '11:50' },
+      { date: D, subject: '英语', start: '14:30', end: '16:30' },
+      { date: '2026-12-08', subject: '明天的', start: '09:00', end: '10:00' }, // 不是今天，不应出现
+    ] };
+    await open(p, `${D}T08:30:00`, three);
+    let s = await snap(p);
+    assert.equal(s.state, 'upcoming'); assert.equal(s.subject, '语文');
+    assert.equal(s.next, '后续：数学 10:20–11:50 · 英语 14:30–16:30');
+    await runTo(p, `${D}T09:30:00`); s = await snap(p);
+    assert.equal(s.state, 'running'); assert.equal(s.next, '后续：数学 10:20–11:50 · 英语 14:30–16:30');
+    await runTo(p, `${D}T10:00:00`); s = await snap(p);
+    assert.equal(s.state, 'ended'); assert.equal(s.next, '后续：数学 10:20–11:50 · 英语 14:30–16:30');
+    await runTo(p, `${D}T10:20:00`); s = await snap(p);
+    assert.equal(s.subject, '数学'); assert.equal(s.next, '后续：英语 14:30–16:30', '数学开考后，后续里不再有数学');
+    await runTo(p, `${D}T14:30:00`); s = await snap(p);
+    assert.equal(s.subject, '英语'); assert.equal(s.next, '', '最后一场：没有后续，这一行隐藏');
+  });
+
+  await test('后续场次太多时最多列 4 场，其余折叠成“另 N 场”', async (p) => {
+    const many = []; for (let i = 0; i < 7; i++) many.push({ date: D, subject: '科' + i, start: `${10 + i}:00`, end: `${10 + i}:30` });
+    await open(p, `${D}T08:00:00`, { exams: many });
+    const s = await snap(p);
+    assert.equal(s.next, '后续：科1 11:00–11:30 · 科2 12:00–12:30 · 科3 13:00–13:30 · 科4 14:00–14:30 · … 另 2 场');
+  });
+
+  await test('关闭“显示后续场次”：底部不再列出；“考试结束”时仍提示下一场（旧行为）', async (p) => {
+    await open(p, `${D}T09:55:00`, { ...twoExams, showUpcoming: false });
+    let s = await snap(p); assert.equal(s.next, '');
+    await runTo(p, `${D}T10:20:00`); s = await snap(p);
+    assert.equal(s.state, 'ended'); assert.equal(s.next, '下一场  英语  10:30 – 10:40');
   });
 
   await test('没有考试 / 关闭考试信息 / 其他日期的考试：只显示时钟', async (p) => {
@@ -265,8 +300,10 @@ const twoExams = {
     assert.ok(Math.max(...widths) - Math.min(...widths) < 0.5, JSON.stringify(widths));
   });
 
-  await test('时间永远是画面最大的元素，且不超出窗口（多种窗口尺寸/字号）', async (p) => {
-    await open(p, `${D}T10:05:00`, twoExams);
+  await test('时间永远是画面最大的元素，且不超出窗口（多种窗口尺寸/字号，含“后续”行）', async (p) => {
+    const six = []; for (let i = 0; i < 6; i++) six.push({ date: D, subject: '道德与法治', start: `${10 + i}:00`, end: `${10 + i}:50` });
+    await open(p, `${D}T10:05:00`, { examTitle: '2026年期末考试', roomNo: '12', exams: six });
+    assert.ok((await snap(p)).next.startsWith('后续：'));
     for (const [w, h] of [[1920, 1080], [1280, 1024], [3840, 2160], [800, 600], [400, 260], [1080, 1920]]) {
       for (const scale of [0.8, 1.0, 1.2]) {
         await p.setViewportSize({ width: w, height: h });
@@ -276,10 +313,11 @@ const twoExams = {
           const fs = (id) => parseFloat(getComputedStyle(document.getElementById(id)).fontSize);
           const t = box('time');
           return { left: t.left, right: t.right, tFs: fs('time'), others: ['subject', 'value', 'date', 'range', 'label', 'header'].map(fs),
-                   bottom: Math.max(box('exam').bottom, box('date').bottom), vw: innerWidth, vh: innerHeight };
+                   bottom: Math.max(box('exam').bottom, box('date').bottom), nextR: box('next').right, nextL: box('next').left, vw: innerWidth, vh: innerHeight };
         });
         assert.ok(r.left >= 0 && r.right <= r.vw + 1, `${w}x${h}@${scale} 时间超出窗口 ${r.left}-${r.right}`);
         assert.ok(r.others.every(x => x < r.tFs), `${w}x${h}@${scale} 有元素比时间大`);
+        assert.ok(r.nextL >= -1 && r.nextR <= r.vw + 1, `${w}x${h}@${scale} 后续行超出窗口`);
         assert.ok(r.bottom <= r.vh + 1, `${w}x${h}@${scale} 内容超出底部 ${r.bottom}/${r.vh}`);
       }
     }

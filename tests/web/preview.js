@@ -6,6 +6,7 @@ const html = 'file://' + path.resolve(__dirname, '../../src/ExamClock/Web/index.
 const exams = [
   { date: '2026-12-07', subject: '数学', start: '09:00', end: '11:00' },
   { date: '2026-12-07', subject: '英语', start: '14:30', end: '16:30' },
+  { date: '2026-12-07', subject: '物理', start: '16:50', end: '18:20' },
 ];
 const base = { examTitle: '2026年期末考试', roomNo: '12', exams };
 const cases = [

@@ -247,6 +247,7 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
     sound: false,           // 提醒时是否播放一次提示音
     nextLeadMinutes: 30,    // 两场之间：距下一场开考不足 N 分钟时切换为“距开考”
     endHoldMinutes: 30,     // 当天最后一场结束后，“考试结束”保留 N 分钟
+    showUpcoming: true,     // 在底部用小字列出今天后续的场次
     fullscreen: false,
     exams: []               // [{date:"2026-12-07", subject:"数学", start:"09:00", end:"11:00"}]
   };
@@ -312,23 +313,25 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
     if (!list.length) return null;
 
     const t = now.secOfDay;
+    // 后续场次：开始时间不早于当前显示这一场的结束时间（当前这一场自己不算）
+    const laterOf = (x) => list.filter(y => y.s >= x.e);
     const running = list.find(x => x.s <= t && t < x.e);
     if (running) {
       const remain = running.e - t;
       const warn = remain <= Math.max(0, c.warnMinutes) * 60;
       return {
         state: warn ? "warning" : "running", exam: running, remain,
-        progress: (t - running.s) / (running.e - running.s)
+        progress: (t - running.s) / (running.e - running.s), later: laterOf(running)
       };
     }
     const next = list.find(x => x.s > t) || null;
     let prev = null;
     for (const x of list) if (x.e <= t) prev = x;
 
-    const upcoming = (x) => ({ state: "upcoming", exam: x, minutesToStart: Math.ceil((x.s - t) / 60) });
+    const upcoming = (x) => ({ state: "upcoming", exam: x, minutesToStart: Math.ceil((x.s - t) / 60), later: laterOf(x) });
     if (next && (!prev || next.s - t <= Math.max(0, c.nextLeadMinutes) * 60)) return upcoming(next);
     if (prev && (next || t - prev.e < Math.max(0, c.endHoldMinutes) * 60)) {
-      return { state: "ended", exam: prev, next };
+      return { state: "ended", exam: prev, next, later: laterOf(prev) };
     }
     return null;
   }
@@ -389,9 +392,21 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
         const p = Math.min(1, Math.max(0, info.progress)).toFixed(4);
         if (textCache.get("bar") !== p) { textCache.set("bar", p); $("bar-fill").style.transform = "scaleX(" + p + ")"; }
       }
-      const nx = info.state === "ended" ? info.next : null;
-      setHidden("next", !nx);
-      if (nx) setText("next", "下一场  " + nx.subject + "  " + fmtHM(nx.s) + " – " + fmtHM(nx.e));
+      // 底部小字：开启“显示后续场次”时列出今天剩下的；关闭时只在“考试结束”状态提示下一场
+      let nextText = "";
+      if (cfg.showUpcoming) {
+        if (info.later.length) {
+          const MAX = 4; // 最多列 4 场，其余折叠成“另 N 场”，避免一行放不下
+          const items = info.later.slice(0, MAX).map(x => x.subject + " " + fmtHM(x.s) + "–" + fmtHM(x.e));
+          if (info.later.length > MAX) items.push("… 另 " + (info.later.length - MAX) + " 场");
+          nextText = "后续：" + items.join(" · ");
+        }
+      } else if (info.state === "ended" && info.next) {
+        const nx = info.next;
+        nextText = "下一场  " + nx.subject + "  " + fmtHM(nx.s) + " – " + fmtHM(nx.e);
+      }
+      setHidden("next", !nextText);
+      if (nextText) setText("next", nextText);
     }
 
     // 进入最后 N 分钟的那一刻：可选播放一次轻柔提示音（默认关闭）
@@ -402,7 +417,7 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
     }
     lastExamState = key;
 
-    fit(!!info);
+    fit(!!info, !$("next").hidden);
     document.documentElement.dataset.state = info ? info.state : "clock";
   }
 
@@ -416,9 +431,9 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
 
   // ---------- 自适应字号：时间永远是画面最大的元素 ----------
   let measurer = null;
-  function fit(hasExam) {
+  function fit(hasExam, hasNext) {
     const W = window.innerWidth, H = window.innerHeight;
-    const key = [W, H, hasExam, cfg.showSeconds, cfg.hour12, cfg.fontScale, !$("header").hidden].join(",");
+    const key = [W, H, hasExam, hasNext, cfg.showSeconds, cfg.hour12, cfg.fontScale, !$("header").hidden].join(",");
     if (key === lastFitKey) return;
     lastFitKey = key;
     if (!measurer) {
@@ -432,7 +447,8 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
     const wPer100 = measurer.getBoundingClientRect().width / 100 + (cfg.hour12 ? 0.35 : 0);
     // 时间所占的高度份额：有考试信息时要给下方留空间
     const headerH = $("header").hidden ? 0 : 0.10;
-    const heightShare = hasExam ? 0.40 - headerH * 0.5 : 0.56 - headerH * 0.4;
+    // 底部多一行“后续场次”时，时间的高度份额相应让出一点
+    const heightShare = hasExam ? (hasNext ? 0.35 : 0.40) - headerH * 0.5 : 0.56 - headerH * 0.4;
     const byW = (W * 0.80) / wPer100;
     const byH = (H * heightShare) / 1.0;
     let t = Math.min(byW, byH) * cfg.fontScale;

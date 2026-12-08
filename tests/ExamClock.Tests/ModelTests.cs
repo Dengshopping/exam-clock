@@ -71,6 +71,29 @@ public class ExamRulesTests
         Assert.Equal("物理", list[0].Subject);
     }
 
+    [Fact] public void RemoveExpired_removes_only_days_before_today()
+    {
+        var list = new List<ExamSession> {
+            E("昨天", "09:00", "11:00", "2026-12-06"), E("今天已考完", "08:00", "09:00"), E("今天未考", "14:00", "16:00"),
+            E("明天", "09:00", "11:00", "2026-12-08"), E("坏日期", "09:00", "11:00", "not-a-date") };
+        Assert.Equal(1, ExamRules.RemoveExpired(list, new DateOnly(2026, 12, 7)));
+        Assert.Equal(new[] { "今天已考完", "今天未考", "明天", "坏日期" }, list.Select(x => x.Subject));
+        Assert.Equal(0, ExamRules.RemoveExpired(list, new DateOnly(2026, 12, 7))); // 再次执行没有变化
+        Assert.Equal(2, ExamRules.RemoveExpired(list, new DateOnly(2026, 12, 8)));  // 日期推进到明天，今天的两场也过期
+    }
+
+    [Fact] public void New_options_default_and_roundtrip()
+    {
+        var d = new AppSettings();
+        Assert.True(d.ShowUpcoming); Assert.False(d.AutoDeleteExpired);
+        var dir = Path.Combine(Path.GetTempPath(), "examclock-test-" + Guid.NewGuid());
+        var store = new SettingsStore(Path.Combine(dir, "settings.json"));
+        store.Save(new AppSettings { ShowUpcoming = false, AutoDeleteExpired = true });
+        var l = store.Load();
+        Assert.False(l.ShowUpcoming); Assert.True(l.AutoDeleteExpired);
+        Directory.Delete(dir, true);
+    }
+
     [Fact] public void Sort_orders_by_date_then_start()
     {
         var list = new List<ExamSession> { E("B", "14:00", "16:00"), E("C", "08:00", "09:00", "2026-12-08"), E("A", "9:00", "11:00") };

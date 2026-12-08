@@ -41,6 +41,8 @@ internal sealed class SettingsForm : Form
     private readonly CheckBox _examEnabled = Check("在时钟上显示考试信息");
     private readonly NumericUpDown _warn = Num(0, 120, 50);
     private readonly CheckBox _sound = Check("进入提醒时播放一次轻柔提示音（默认关闭）");
+    private readonly CheckBox _showUpcoming = Check("在画面底部用小字列出今天后续的场次");
+    private readonly CheckBox _autoDelete = Check("自动删除过期场次（日期早于今天的；今天已考完的不删）");
     private readonly NumericUpDown _lead = Num(0, 600, 56);
     private readonly NumericUpDown _hold = Num(0, 600, 56);
 
@@ -178,6 +180,8 @@ internal sealed class SettingsForm : Form
         opts.Controls.Add(_examEnabled);
         opts.Controls.Add(Row(Label("最后"), _warn, Label("分钟提醒：剩余时间和进度条变为琥珀色（不弹窗）")));
         opts.Controls.Add(_sound);
+        opts.Controls.Add(_showUpcoming);
+        opts.Controls.Add(_autoDelete);
         opts.Controls.Add(Row(Label("两场之间：距下一场开考"), _lead, Label("分钟内改为显示“距开考”；最后一场结束后“考试结束”保留"), _hold, Label("分钟")));
         root.Controls.Add(opts);
 
@@ -239,6 +243,8 @@ internal sealed class SettingsForm : Form
         _examEnabled.Checked = Result.ExamEnabled;
         _warn.Value = Result.WarnMinutes;
         _sound.Checked = Result.Sound;
+        _showUpcoming.Checked = Result.ShowUpcoming;
+        _autoDelete.Checked = Result.AutoDeleteExpired;
         _lead.Value = Result.NextLeadMinutes;
         _hold.Value = Result.EndHoldMinutes;
 
@@ -384,6 +390,8 @@ internal sealed class SettingsForm : Form
         Result.ExamEnabled = _examEnabled.Checked;
         Result.WarnMinutes = (int)_warn.Value;
         Result.Sound = _sound.Checked;
+        Result.ShowUpcoming = _showUpcoming.Checked;
+        Result.AutoDeleteExpired = _autoDelete.Checked;
         Result.NextLeadMinutes = (int)_lead.Value;
         Result.EndHoldMinutes = (int)_hold.Value;
         Result.Exams = _exams;

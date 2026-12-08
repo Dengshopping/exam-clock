@@ -80,6 +80,14 @@ public static class ExamRules
         return list.RemoveAll(e => e.Date == key);
     }
 
+    /// <summary>
+    /// 删除日期早于 today 的场次，返回删除数量。
+    /// 只按“日期”判断：今天已经考完的场次不删，因为画面还要显示“考试结束”和后续提示。
+    /// 日期格式不合法的场次保留，交给设置窗口的检查去提示。
+    /// </summary>
+    public static int RemoveExpired(List<ExamSession> list, DateOnly today) =>
+        list.RemoveAll(e => TryParseDate(e.Date, out var d) && d < today);
+
     /// <summary>按日期、开始时间排序</summary>
     public static void Sort(List<ExamSession> list) =>
         list.Sort((a, b) =>
