@@ -44,6 +44,7 @@ internal sealed class SettingsForm : Form
     private readonly NumericUpDown _warn = Num(0, 120, 50);
     private readonly CheckBox _sound = Check("进入提醒时播放一次轻柔提示音（默认关闭）");
     private readonly CheckBox _showUpcoming = Check("在画面底部用小字列出今天后续的场次");
+    private readonly CheckBox _showCountdown = Check("今天没有考试时，显示“距下一场考试还有 N 天”");
     private readonly CheckBox _autoDelete = Check("自动删除过期场次（日期早于今天的；今天已考完的不删）");
     private readonly NumericUpDown _lead = Num(0, 600, 56);
     private readonly NumericUpDown _hold = Num(0, 600, 56);
@@ -185,6 +186,7 @@ internal sealed class SettingsForm : Form
         opts.Controls.Add(Row(Label("最后"), _warn, Label("分钟提醒：剩余时间和进度条变为琥珀色（不弹窗）")));
         opts.Controls.Add(_sound);
         opts.Controls.Add(_showUpcoming);
+        opts.Controls.Add(_showCountdown);
         opts.Controls.Add(_autoDelete);
         opts.Controls.Add(Row(Label("两场之间：距下一场开考"), _lead, Label("分钟内改为显示“距开考”；最后一场结束后“考试结束”保留"), _hold, Label("分钟")));
         root.Controls.Add(opts);
@@ -195,6 +197,7 @@ internal sealed class SettingsForm : Form
         _clearToday.Click += (_, _) => OnClearToday();
         _list.DoubleClick += (_, _) => _subject.Focus();
         _examEnabled.CheckedChanged += (_, _) => RefreshList(Selected); // 刷新“考试信息已关闭”的提示
+        _showCountdown.CheckedChanged += (_, _) => RefreshList(Selected);
 
         _pageExam.Controls.Add(root);
     }
@@ -249,6 +252,7 @@ internal sealed class SettingsForm : Form
         _warn.Value = Result.WarnMinutes;
         _sound.Checked = Result.Sound;
         _showUpcoming.Checked = Result.ShowUpcoming;
+        _showCountdown.Checked = Result.ShowCountdown;
         _autoDelete.Checked = Result.AutoDeleteExpired;
         _lead.Value = Result.NextLeadMinutes;
         _hold.Value = Result.EndHoldMinutes;
@@ -301,8 +305,9 @@ internal sealed class SettingsForm : Form
         if (_exams.Count > 0 && todayCount == 0)
         {
             var nxt = _exams.FirstOrDefault(x => string.CompareOrdinal(x.Date, today) > 0); // 列表已按日期排序
+            string shows = _showCountdown.Checked && _examEnabled.Checked ? "时钟显示时间、日期和距下一场考试的天数" : "时钟现在只显示时间和日期";
             notice = nxt != null
-                ? $"今天（{today}）没有考试，所以时钟现在只显示时间和日期。最近的一场在 {nxt.Date}：{nxt.Subject} {nxt.Start}–{nxt.End}，到那天才会显示。"
+                ? $"今天（{today}）没有考试，所以{shows}。最近的一场在 {nxt.Date}：{nxt.Subject} {nxt.Start}–{nxt.End}，当天才会显示考试详情。"
                 : $"今天（{today}）没有考试，所以时钟现在只显示时间和日期。";
         }
         else if (_exams.Count > 0 && !_examEnabled.Checked) notice = "“在时钟上显示考试信息”已关闭，时钟只显示时间和日期。";
@@ -409,6 +414,7 @@ internal sealed class SettingsForm : Form
         Result.WarnMinutes = (int)_warn.Value;
         Result.Sound = _sound.Checked;
         Result.ShowUpcoming = _showUpcoming.Checked;
+        Result.ShowCountdown = _showCountdown.Checked;
         Result.AutoDeleteExpired = _autoDelete.Checked;
         Result.NextLeadMinutes = (int)_lead.Value;
         Result.EndHoldMinutes = (int)_hold.Value;

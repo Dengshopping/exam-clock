@@ -137,7 +137,17 @@ public final class ClockLayout {
         out.add(text(now.dateText(), W / 2f, y + dateSize * 0.95f, dateSize, pal.fg3, false, CENTER));
         y += dateSize * 1.2f;
 
-        if (info == null) return y;
+        if (info == null) {
+            // 没有考试信息：有未来的考试就在日期下面显示倒计时
+            String cd = Fmt.countdownLine(ExamLogic.countdown(now, st));
+            if (cd.length() > 0) {
+                float cs = Math.max(R_NEXT * t, 0.038f * minDim);
+                y += 0.20f * t;
+                out.add(text(fit(m, cd, cs, false, 0.92f * W), W / 2f, y + cs * 0.98f, cs, pal.fg2, false, CENTER));
+                y += cs * 1.2f;
+            }
+            return y;
+        }
 
         // ---------- 考试信息 ----------
         float bw = Math.min(0.92f * W, 4.4f * t);

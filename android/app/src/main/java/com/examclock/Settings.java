@@ -22,6 +22,7 @@ public final class Settings {
     public boolean sound = false;        // 进入提醒时播放一次提示音（默认关闭）
     public int nextLeadMinutes = 30;     // 两场之间：距下一场开考不足 N 分钟时改显示“距开考”
     public int endHoldMinutes = 30;      // 当天最后一场结束后，“考试结束”继续显示 N 分钟
+    public boolean showCountdown = true; // 今天没有考试时显示“距下一场考试还有 N 天”
     public boolean showUpcoming = true;  // 底部用小字列出今天后续的场次
     public boolean autoDeleteExpired = false; // 自动删除日期早于今天的场次
     public List<ExamSession> exams = new ArrayList<ExamSession>();
@@ -69,6 +70,7 @@ public final class Settings {
             o.put("nextLeadMinutes", nextLeadMinutes);
             o.put("endHoldMinutes", endHoldMinutes);
             o.put("showUpcoming", showUpcoming);
+            o.put("showCountdown", showCountdown);
             o.put("autoDeleteExpired", autoDeleteExpired);
             JSONArray arr = new JSONArray();
             for (ExamSession e : exams) {
@@ -102,6 +104,7 @@ public final class Settings {
                 s.nextLeadMinutes = o.optInt("nextLeadMinutes", s.nextLeadMinutes);
                 s.endHoldMinutes = o.optInt("endHoldMinutes", s.endHoldMinutes);
                 s.showUpcoming = o.optBoolean("showUpcoming", s.showUpcoming);
+                s.showCountdown = o.optBoolean("showCountdown", s.showCountdown);
                 s.autoDeleteExpired = o.optBoolean("autoDeleteExpired", s.autoDeleteExpired);
                 JSONArray arr = o.optJSONArray("exams");
                 if (arr != null) {

@@ -191,6 +191,16 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 #next[hidden] { display: none; }
+#countdown {
+  margin-top: calc(var(--t) * 0.20);
+  font-size: var(--size-range);
+  color: var(--fg2);
+  letter-spacing: 0.04em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 94vw;
+}
+#countdown[hidden] { display: none; }
+#countdown .cd-n { color: var(--fg); font-weight: 500; }
 
 /* 状态配色 */
 #exam.state-running #value { color: var(--fg); }
@@ -221,6 +231,7 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
     <div id="bar" hidden><div id="bar-fill"></div></div>
     <div id="next"></div>
   </div>
+  <div id="countdown" hidden></div>
 </div>
 
 <script>
@@ -248,6 +259,7 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
     nextLeadMinutes: 30,    // 两场之间：距下一场开考不足 N 分钟时切换为“距开考”
     endHoldMinutes: 30,     // 当天最后一场结束后，“考试结束”保留 N 分钟
     showUpcoming: true,     // 在底部用小字列出今天后续的场次
+    showCountdown: true,    // 今天没有考试时，显示“距下一场考试还有 N 天”
     fullscreen: false,
     exams: []               // [{date:"2026-12-07", subject:"数学", start:"09:00", end:"11:00"}]
   };
@@ -336,6 +348,29 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
     return null;
   }
 
+  /**
+   * 倒计时：今天没有要显示的考试时，找日期在今天之后最近的一天，返回 {days, subjects, first}。
+   * 没有则返回 null。只看日期，不看几点，所以“还有 N 天”按日历天数算。
+   */
+  function computeCountdown(now, c) {
+    if (!c.examEnabled || !c.showCountdown) return null;
+    const today = Date.UTC(now.y, now.mo - 1, now.da);
+    const items = [];
+    for (const e of (c.exams || [])) {
+      if (!e || typeof e.date !== "string" || e.date <= now.dateKey) continue;
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(e.date);
+      if (!m) continue;
+      const subject = String(e.subject || "").trim(), s = parseHM(e.start), en = parseHM(e.end);
+      if (!subject || s === null || en === null || en <= s) continue;
+      items.push({ date: e.date, mo: +m[2], da: +m[3], subject, s, e: en,
+        days: Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - today) / 86400000) });
+    }
+    if (!items.length) return null;
+    const day = items.reduce((a, x) => (x.date < a ? x.date : a), items[0].date);
+    const sameDay = items.filter(x => x.date === day).sort((x, y) => x.s - y.s);
+    return { days: sameDay[0].days, mo: sameDay[0].mo, da: sameDay[0].da, first: sameDay[0], count: sameDay.length };
+  }
+
   // ---------- 渲染 ----------
   /** 只有文字真的变化时才写 DOM，避免无谓重绘 */
   function setText(id, text, html) {
@@ -409,6 +444,18 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
       if (nextText) setText("next", nextText);
     }
 
+    // 倒计时（今天没有考试信息时）
+    const cd = info ? null : computeCountdown(now, cfg);
+    setHidden("countdown", !cd);
+    if (cd) {
+      const f = cd.first;
+      const subj = f.subject + (cd.count > 1 ? " 等 " + cd.count + " 场" : "");
+      let html;
+      if (cd.days === 1) html = "明天考试：" + subj + " " + fmtHM(f.s) + "–" + fmtHM(f.e);
+      else html = "距 " + subj + " 考试还有 <span class=\"cd-n\">" + cd.days + "</span> 天 · " + cd.mo + "月" + cd.da + "日";
+      setText("countdown", html, true);
+    }
+
     // 进入最后 N 分钟的那一刻：可选播放一次轻柔提示音（默认关闭）
     const key = info ? info.state + "|" + info.exam.subject + "|" + info.exam.s : "";
     if (info && info.state === "warning" && lastExamState &&
@@ -417,7 +464,7 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
     }
     lastExamState = key;
 
-    fit(!!info, !$("next").hidden);
+    fit(!!info, !$("next").hidden, !$("countdown").hidden);
     document.documentElement.dataset.state = info ? info.state : "clock";
   }
 
@@ -431,9 +478,9 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
 
   // ---------- 自适应字号：时间永远是画面最大的元素 ----------
   let measurer = null;
-  function fit(hasExam, hasNext) {
+  function fit(hasExam, hasNext, hasCd) {
     const W = window.innerWidth, H = window.innerHeight;
-    const key = [W, H, hasExam, hasNext, cfg.showSeconds, cfg.hour12, cfg.fontScale, !$("header").hidden].join(",");
+    const key = [W, H, hasExam, hasNext, hasCd, cfg.showSeconds, cfg.hour12, cfg.fontScale, !$("header").hidden].join(",");
     if (key === lastFitKey) return;
     lastFitKey = key;
     if (!measurer) {
@@ -448,7 +495,7 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
     // 时间所占的高度份额：有考试信息时要给下方留空间
     const headerH = $("header").hidden ? 0 : 0.10;
     // 底部多一行“后续场次”时，时间的高度份额相应让出一点
-    const heightShare = hasExam ? (hasNext ? 0.35 : 0.40) - headerH * 0.5 : 0.56 - headerH * 0.4;
+    const heightShare = hasExam ? (hasNext ? 0.35 : 0.40) - headerH * 0.5 : (hasCd ? 0.48 : 0.56) - headerH * 0.4;
     const byW = (W * 0.80) / wPer100;
     const byH = (H * heightShare) / 1.0;
     let t = Math.min(byW, byH) * cfg.fontScale;
@@ -532,7 +579,7 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { render(); schedule(); } });
 
   // 供测试和主程序调用
-  window.examClock = { applyConfig, render, computeExam, readNow, setTzOffset: (o) => { hostTzOffset = o; render(); } };
+  window.examClock = { applyConfig, render, computeExam, computeCountdown, readNow, setTzOffset: (o) => { hostTzOffset = o; render(); } };
 
   applyConfig({});
   post("ready");

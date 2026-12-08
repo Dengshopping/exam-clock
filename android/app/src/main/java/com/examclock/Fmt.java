@@ -31,6 +31,14 @@ public final class Fmt {
         return title.length() > 0 ? title : roomText;
     }
 
+    /** 倒计时一行文字；没有则返回空串 */
+    public static String countdownLine(ExamLogic.Countdown cd) {
+        if (cd == null) return "";
+        String subj = cd.first.subject + (cd.count > 1 ? " 等 " + cd.count + " 场" : "");
+        if (cd.days == 1) return "明天考试：" + subj + " " + hm(cd.first.s) + "–" + hm(cd.first.e);
+        return "距 " + subj + " 考试还有 " + cd.days + " 天 · " + cd.mo + "月" + cd.da + "日";
+    }
+
     /** 底部小字：后续场次（最多列 4 场）；关闭选项时只在“考试结束”提示下一场 */
     public static String nextLine(Settings st, ExamLogic.Info info) {
         if (st.showUpcoming) {

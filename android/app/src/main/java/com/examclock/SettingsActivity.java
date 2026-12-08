@@ -161,6 +161,7 @@ public class SettingsActivity extends Activity {
         root.addView(section("显示与提醒"));
         root.addView(switchRow("在画面上显示考试信息", settings.examEnabled, new Check() { @Override void on(boolean c) { settings.examEnabled = c; commit(); } }));
         root.addView(switchRow("在画面底部用小字列出今天后续的场次", settings.showUpcoming, new Check() { @Override void on(boolean c) { settings.showUpcoming = c; commit(); } }));
+        root.addView(switchRow("今天没有考试时，显示“距下一场考试还有 N 天”", settings.showCountdown, new Check() { @Override void on(boolean c) { settings.showCountdown = c; commit(); refreshList(); } }));
         root.addView(switchRow("进入最后阶段时播放一次轻柔提示音（默认关闭）", settings.sound, new Check() { @Override void on(boolean c) { settings.sound = c; commit(); } }));
         root.addView(hint("提示音使用“通知音量”，手机静音时不会响；只在时钟显示在屏幕上时才会响。考试期间没有任何弹窗或通知。"));
         root.addView(switchRow("自动删除过期场次（日期早于今天的；今天已考完的不删）", settings.autoDeleteExpired, new Check() { @Override void on(boolean c) { settings.autoDeleteExpired = c; SettingsStore.save(SettingsActivity.this, settings); SettingsStore.purgeExpired(SettingsActivity.this); settings = SettingsStore.load(SettingsActivity.this); preview.setSettings(settings); refreshList(); } }));
@@ -314,8 +315,9 @@ public class SettingsActivity extends Activity {
         if (!settings.exams.isEmpty() && todayCount == 0) {
             ExamSession nxt = null;
             for (ExamSession e : settings.exams) if (e.date.compareTo(today) > 0) { nxt = e; break; } // 列表已按日期排序
+            String shows = settings.showCountdown && settings.examEnabled ? "壁纸显示时间、日期和距下一场考试的天数" : "壁纸现在只显示时间和日期";
             notice = nxt != null
-                    ? "今天（" + today + "）没有考试，所以壁纸现在只显示时间和日期。最近的一场在 " + nxt.date + "：" + nxt.subject + " " + nxt.start + "–" + nxt.end + "，到那天才会显示。"
+                    ? "今天（" + today + "）没有考试，所以" + shows + "。最近的一场在 " + nxt.date + "：" + nxt.subject + " " + nxt.start + "–" + nxt.end + "，当天才会显示考试详情。"
                     : "今天（" + today + "）没有考试，所以壁纸现在只显示时间和日期。";
         } else if (!settings.exams.isEmpty() && !settings.examEnabled) {
             notice = "“在画面上显示考试信息”已关闭，壁纸只显示时间和日期。";

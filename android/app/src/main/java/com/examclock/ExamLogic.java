@@ -84,6 +84,47 @@ public final class ExamLogic {
         return null;
     }
 
+    /** 倒计时：今天之后最近一天的考试（只看日期，按日历天数算） */
+    public static final class Countdown {
+        public int days, mo, da, count;
+        public Entry first;
+    }
+
+    /** 今天没有要显示的考试时，返回“距下一场考试还有几天”；没有则返回 null（与网页版 computeCountdown 一致） */
+    public static Countdown countdown(Snapshot now, Settings c) {
+        if (!c.examEnabled || !c.showCountdown) return null;
+        String best = null;
+        for (ExamSession x : c.exams) {
+            if (!validFuture(now, x)) continue;
+            if (best == null || x.date.compareTo(best) < 0) best = x.date;
+        }
+        if (best == null) return null;
+        Countdown r = new Countdown();
+        for (ExamSession x : c.exams) {
+            if (!validFuture(now, x) || !best.equals(x.date)) continue;
+            int s = ExamRules.parseTime(x.start) * 60, e = ExamRules.parseTime(x.end) * 60;
+            r.count++;
+            if (r.first == null || s < r.first.s) r.first = new Entry(x.subject.trim(), s, e);
+        }
+        r.mo = Integer.parseInt(best.substring(5, 7)); r.da = Integer.parseInt(best.substring(8, 10));
+        r.days = (int) Math.round((utcDay(best) - utcDay(now.dateKey)) / 86400000.0);
+        return r;
+    }
+
+    private static boolean validFuture(Snapshot now, ExamSession x) {
+        if (x == null || x.date == null || x.date.compareTo(now.dateKey) <= 0 || !ExamRules.isValidDate(x.date)) return false;
+        String subject = x.subject == null ? "" : x.subject.trim();
+        int s = ExamRules.parseTime(x.start), e = ExamRules.parseTime(x.end);
+        return subject.length() > 0 && s >= 0 && e >= 0 && e > s;
+    }
+
+    private static long utcDay(String key) {
+        java.util.Calendar c = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+        c.clear();
+        c.set(Integer.parseInt(key.substring(0, 4)), Integer.parseInt(key.substring(5, 7)) - 1, Integer.parseInt(key.substring(8, 10)));
+        return c.getTimeInMillis();
+    }
+
     private static List<Entry> laterOf(List<Entry> list, Entry x) {
         List<Entry> r = new ArrayList<Entry>();
         for (Entry y : list) if (y.s >= x.e) r.add(y);

@@ -103,6 +103,23 @@ class LayoutTests {
             }
         } });
 
+        LogicTest.test("倒计时：日期下面多一行，居中且不超出屏幕（多种尺寸/字号）", new LogicTest.T() { public void run() {
+            int[][] sizes = {{1080, 2400}, {720, 1280}, {1440, 3120}, {1080, 1080}, {2400, 1080}};
+            for (int[] sz : sizes) for (double fs : new double[] {0.8, 1.0, 1.2}) {
+                Settings s = new Settings(); s.fontScale = fs;
+                s.exams.add(new ExamSession("2027-01-12", "英语", "08:40", "10:00")); s.exams.add(new ExamSession("2027-01-12", "数学", "09:00", "11:00"));
+                Snapshot n = Snapshot.of(D, 12 * 3600);
+                ClockLayout.Result r = ClockLayout.build(sz[0], sz[1], n, s, ExamLogic.compute(n, s), M);
+                boolean found = false;
+                for (ClockLayout.Item it : r.items) if (it.kind == ClockLayout.TEXT && it.text.startsWith("距 英语 等 2 场 考试还有 ")) {
+                    found = true; float[] ex = extent(it);
+                    LogicTest.ok(ex[0] >= 0 && ex[1] <= sz[0], sz[0] + "x" + sz[1] + " 倒计时超出宽度 " + ex[0] + ".." + ex[1]);
+                }
+                LogicTest.ok(found, "没有倒计时文字 " + sz[0] + "x" + sz[1]);
+                LogicTest.ok(r.contentBottom <= sz[1], "内容超出屏幕底部");
+            }
+        } });
+
         LogicTest.test("时间不显示秒 / 12 小时制：文字正确", new LogicTest.T() { public void run() {
             Settings s = base(); s.examEnabled = false; s.hour12 = true; s.showSeconds = false;
             ClockLayout.Result r = ClockLayout.build(1080, 2400, Snapshot.of(D, 15 * 3600 + 5 * 60 + 9), s, null, M);

@@ -176,6 +176,32 @@ const twoExams = {
     assert.equal((await snap(p)).state, 'running');
   });
 
+  await test('倒计时：今天没有考试时显示“距 X 考试还有 N 天”，按日历天数算', async (p) => {
+    const cd = (pg) => pg.evaluate(() => { const e = document.getElementById('countdown'); return e.hidden ? '' : e.textContent; });
+    await open(p, `${D}T23:50:00`, { exams: [
+      { date: '2027-01-12', subject: '英语', start: '08:40', end: '10:00' },
+      { date: '2027-01-12', subject: '数学', start: '09:00', end: '11:00' },
+      { date: '2027-02-01', subject: '物理', start: '09:00', end: '11:00' },
+      { date: '2026-12-01', subject: '语文', start: '09:00', end: '11:00' }] });
+    assert.equal(await cd(p), '距 英语 等 2 场 考试还有 36 天 · 1月12日');
+    await runTo(p, '2026-12-08T00:00:10');
+    assert.equal(await cd(p), '距 英语 等 2 场 考试还有 35 天 · 1月12日', '过午夜后少一天');
+    await p.evaluate(() => window.examClock.applyConfig({ exams: [{ date: '2026-12-09', subject: '数学', start: '09:00', end: '11:00' }] }));
+    assert.equal(await cd(p), '明天考试：数学 09:00–11:00');
+    await p.evaluate(() => window.examClock.applyConfig({ showCountdown: false }));
+    assert.equal(await cd(p), '', '开关关闭后隐藏');
+    await p.evaluate(() => window.examClock.applyConfig({ showCountdown: true, examEnabled: false }));
+    assert.equal(await cd(p), '', '关闭考试信息时也隐藏');
+  });
+
+  await test('倒计时：今天有考试信息时不显示；只有过去的考试时不显示', async (p) => {
+    const cd = (pg) => pg.evaluate(() => document.getElementById('countdown').hidden);
+    await open(p, `${D}T10:05:00`, { exams: [{ date: D, subject: '数学', start: '10:00', end: '11:00' }, { date: '2026-12-20', subject: '英语', start: '10:00', end: '11:00' }] });
+    assert.equal(await cd(p), true);
+    await p.evaluate(() => window.examClock.applyConfig({ exams: [{ date: '2026-12-01', subject: '数学', start: '10:00', end: '11:00' }] }));
+    assert.equal(await cd(p), true);
+  });
+
   await test('非法数据被忽略（结束早于开始、格式错误、空科目）', async (p) => {
     await open(p, `${D}T10:05:00`, { exams: [
       { date: D, subject: '坏1', start: '11:00', end: '10:00' },

@@ -17,6 +17,7 @@ public class LogicTest {
     static void eq(Object a, Object b) { if (!Objects.equals(a, b)) throw new AssertionError("期望 <" + b + "> 实际 <" + a + ">"); }
     static void ok(boolean c, String msg) { if (!c) throw new AssertionError(msg); }
     static ExamSession E(String subj, String s, String e) { return new ExamSession(D, subj, s, e); }
+    static ExamSession E2(String date, String subj, String s, String e) { return new ExamSession(date, subj, s, e); }
     static ExamSession E(String subj, String s, String e, String date) { return new ExamSession(date, subj, s, e); }
     static List<ExamSession> none() { return new ArrayList<ExamSession>(); }
     static List<ExamSession> L(ExamSession... a) { return new ArrayList<ExamSession>(Arrays.asList(a)); }
@@ -116,6 +117,25 @@ public class LogicTest {
             eq(Fmt.nextLine(s, info), "后续：科1 11:00–11:30 · 科2 12:00–12:30 · 科3 13:00–13:30 · 科4 14:00–14:30 · … 另 2 场");
             s.showUpcoming = false; eq(Fmt.nextLine(s, info), "");
             ExamLogic.Info last = ExamLogic.compute(Snapshot.of(D, 16 * 3600 + 10 * 60), s); s.showUpcoming = true; eq(Fmt.nextLine(s, last), "");
+        } });
+
+        test("倒计时：最近一天、同日多场、按日历天数、明天、开关、过去的不算", new T() { public void run() {
+            Settings s = new Settings();
+            s.exams.add(E2("2027-01-12", "英语", "08:40", "10:00")); s.exams.add(E2("2027-01-12", "数学", "09:00", "11:00"));
+            s.exams.add(E2("2027-02-01", "物理", "09:00", "11:00")); s.exams.add(E2("2026-12-01", "语文", "09:00", "11:00"));
+            eq(Fmt.countdownLine(ExamLogic.countdown(Snapshot.of("2026-12-07", 23 * 3600 + 50 * 60), s)), "距 英语 等 2 场 考试还有 36 天 · 1月12日");
+            eq(Fmt.countdownLine(ExamLogic.countdown(Snapshot.of("2026-12-08", 10), s)), "距 英语 等 2 场 考试还有 35 天 · 1月12日");
+            Settings one = new Settings(); one.exams.add(E2("2026-12-09", "数学", "09:00", "11:00"));
+            eq(Fmt.countdownLine(ExamLogic.countdown(Snapshot.of("2026-12-08", 100), one)), "明天考试：数学 09:00–11:00");
+            one.showCountdown = false; ok(ExamLogic.countdown(Snapshot.of("2026-12-08", 100), one) == null, "开关关闭");
+            one.showCountdown = true; one.examEnabled = false; ok(ExamLogic.countdown(Snapshot.of("2026-12-08", 100), one) == null, "考试信息关闭");
+            Settings past = new Settings(); past.exams.add(E2("2026-12-01", "数学", "09:00", "11:00"));
+            ok(ExamLogic.countdown(Snapshot.of("2026-12-08", 100), past) == null, "只有过去的考试");
+            Settings bad = new Settings(); bad.exams.add(E2("2027-01-12", "", "09:00", "11:00")); bad.exams.add(E2("2027-01-12", "数学", "11:00", "09:00")); bad.exams.add(E2("xx", "数学", "09:00", "11:00"));
+            ok(ExamLogic.countdown(Snapshot.of("2026-12-08", 100), bad) == null, "非法数据被忽略");
+            eq(Fmt.countdownLine(null), "");
+            Settings dflt = new Settings(); ok(dflt.showCountdown && Settings.fromJson("{}").showCountdown, "默认开启");
+            Settings rt = Settings.fromJson(dflt.toJson()); ok(rt.showCountdown, "读写保持"); dflt.showCountdown = false; ok(!Settings.fromJson(dflt.toJson()).showCountdown, "关闭后读写保持");
         } });
 
         System.out.println("考试状态切换");

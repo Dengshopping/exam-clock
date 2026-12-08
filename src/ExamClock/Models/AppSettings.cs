@@ -58,6 +58,7 @@ public sealed class AppSettings
     public int EndHoldMinutes { get; set; } = 30;
     /// <summary>在时钟底部用小字列出今天后续的场次</summary>
     public bool ShowUpcoming { get; set; } = true;
+    public bool ShowCountdown { get; set; } = true;
     /// <summary>自动删除日期早于今天的考试场次（默认关闭）</summary>
     public bool AutoDeleteExpired { get; set; } = false;
     public List<ExamSession> Exams { get; set; } = new();
@@ -106,6 +107,7 @@ public sealed class AppSettings
         nextLeadMinutes = NextLeadMinutes,
         endHoldMinutes = EndHoldMinutes,
         showUpcoming = ShowUpcoming,
+        showCountdown = ShowCountdown,
         fullscreen,
         exams = Exams.Select(e => new { date = e.Date, subject = e.Subject, start = e.Start, end = e.End }).ToArray()
     };
