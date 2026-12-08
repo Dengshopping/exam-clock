@@ -38,6 +38,8 @@ internal sealed class SettingsForm : Form
         HeaderStyle = ColumnHeaderStyle.Nonclickable, BorderStyle = BorderStyle.FixedSingle, Dock = DockStyle.Fill,
     };
     private readonly Label _count = MutedLabel("");
+    // 提示：时钟只在考试“当天”显示考试信息，今天没有考试时只显示时间和日期
+    private readonly Label _notice = new() { AutoSize = true, ForeColor = Theme.Accent, MaximumSize = new Size(760, 0), Margin = new Padding(0, 0, 0, 6), Visible = false };
     private readonly CheckBox _examEnabled = Check("在时钟上显示考试信息");
     private readonly NumericUpDown _warn = Num(0, 120, 50);
     private readonly CheckBox _sound = Check("进入提醒时播放一次轻柔提示音（默认关闭）");
@@ -138,9 +140,10 @@ internal sealed class SettingsForm : Form
 
     private void BuildExamPage()
     {
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 7, BackColor = Theme.Window };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 8, BackColor = Theme.Window };
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // 名称/考场
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // 小标题
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // “今天没有考试”提示
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // 编辑行
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); // 列表
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // 列表按钮
@@ -151,6 +154,7 @@ internal sealed class SettingsForm : Form
             MutedLabel("（可不填，填写后显示在画面顶部）")));
 
         root.Controls.Add(Section("考试场次（按时间自动切换，无需手动操作）"));
+        root.Controls.Add(_notice);
 
         _subject.Items.AddRange(ExamRules.Subjects);
         var editor = Row(Label("日期"), _date, Spacer(8), Label("学科"), _subject, Spacer(8),
@@ -190,6 +194,7 @@ internal sealed class SettingsForm : Form
         _delete.Click += (_, _) => OnDelete();
         _clearToday.Click += (_, _) => OnClearToday();
         _list.DoubleClick += (_, _) => _subject.Focus();
+        _examEnabled.CheckedChanged += (_, _) => RefreshList(Selected); // 刷新“考试信息已关闭”的提示
 
         _pageExam.Controls.Add(root);
     }
@@ -292,6 +297,17 @@ internal sealed class SettingsForm : Form
         _list.EndUpdate();
         int todayCount = _exams.Count(x => x.Date == today);
         _count.Text = $"共 {_exams.Count} 场，今天 {todayCount} 场";
+        string notice = "";
+        if (_exams.Count > 0 && todayCount == 0)
+        {
+            var nxt = _exams.FirstOrDefault(x => string.CompareOrdinal(x.Date, today) > 0); // 列表已按日期排序
+            notice = nxt != null
+                ? $"今天（{today}）没有考试，所以时钟现在只显示时间和日期。最近的一场在 {nxt.Date}：{nxt.Subject} {nxt.Start}–{nxt.End}，到那天才会显示。"
+                : $"今天（{today}）没有考试，所以时钟现在只显示时间和日期。";
+        }
+        else if (_exams.Count > 0 && !_examEnabled.Checked) notice = "“在时钟上显示考试信息”已关闭，时钟只显示时间和日期。";
+        _notice.Text = notice;
+        _notice.Visible = notice.Length > 0;
         OnListSelect();
     }
 
@@ -324,6 +340,8 @@ internal sealed class SettingsForm : Form
         if (err != null) { Warn(err); return; }
         _exams.Add(c);
         RefreshList(c);
+        if (c.Date != Today())
+            Info($"这场考试的日期是 {c.Date}，到那天时钟才会显示它（今天只显示时间和日期）。");
         // 方便连续添加：下一场默认从这场结束后 30 分钟开始
         _subject.Text = "";
         _start.Value = _end.Value.AddMinutes(30) > DateTime.Today.AddHours(23) ? _start.Value : _end.Value.AddMinutes(30);
