@@ -10,6 +10,8 @@
 
 > 截图是在 Linux 上用替代字体渲染的。Windows 上会用 Segoe UI Variable（数字）和微软雅黑（中文），效果更好。
 
+> **想在手机上用？** 有 Android 版（动态壁纸）：安装包 `dist/ExamClock-Android.apk`，说明见 [android/README.md](android/README.md)。
+
 ---
 
 ## 一、怎么运行
@@ -107,6 +109,7 @@ exam-clock/
 │  └─ Native/                  Windows API 声明
 ├─ tests/ExamClock.Tests/      C# 单元测试（考试校验、设置读写）
 ├─ tests/web/                  时钟画面自动化测试 + 30 分钟连续运行测试
+├─ android/                    Android 版（动态壁纸），说明见 android/README.md
 ├─ tools/make_icon.py          生成程序图标
 └─ TESTING.md                  测试记录，以及需要在 Windows 上人工验收的清单
 ```

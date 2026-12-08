@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">考场时钟</string>
+    <string name="wallpaper_name">考场时钟</string>
+    <string name="wallpaper_desc">大字号时间，自动显示考试科目、剩余时间和后续场次</string>
+</resources>
