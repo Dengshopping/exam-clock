@@ -1,0 +1,20 @@
+这是 2026-12-10 第一步优化（时钟页面）开始之前的 Windows 版完整备份。
+
+内容：
+- src\ExamClock\        Windows 版全部源代码（不含编译产生的 bin、obj 文件夹）
+- tests\                Windows 版的测试（C# 单元测试、时钟页面测试）
+- build.bat、README.md、TESTING.md
+- ExamClock.exe         旧版程序（只保存在本地，没有提交到 Git，因为有 64MB）
+
+只想用回旧版程序：
+- 直接双击本文件夹里的 ExamClock.exe。
+- 如果本文件夹里没有 exe（例如从 GitHub 下载的仓库），可以从 Git 历史里下载旧版：
+  https://github.com/dengshopping/exam-clock/raw/d1e6bf8/dist/ExamClock.exe
+
+想把源代码恢复成旧版：
+- 把本文件夹里的 src\ExamClock 整个复制回项目的 src\ExamClock（覆盖），
+  tests 同理；再双击项目根目录的 build.bat 重新打包。
+- 恢复前请先删除项目里 src\ExamClock 下新增的文件，以免混在一起：
+  Services\FullscreenWatcher.cs、Web\fonts\ 文件夹。
+
+Android 版不在这次修改范围内，没有备份也没有改动。

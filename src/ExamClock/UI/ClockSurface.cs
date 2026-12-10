@@ -31,12 +31,12 @@ internal sealed class ClockSurface : IDisposable
 
     public bool IsInitialized => _controller != null;
 
-    /// <summary>WebView2 共享环境：数据目录放在 %LocalAppData%\ExamClock\WebView2，避免写到 exe 所在目录</summary>
+    /// <summary>WebView2 共享环境：数据目录放在 %LocalAppData%\ExamClock\WebView2，避免在 exe 旁边产生大量缓存文件</summary>
     public static Task<CoreWebView2Environment> GetEnvironmentAsync()
     {
         if (_envTask == null || _envTask.IsFaulted || _envTask.IsCanceled)
         {
-            string dataDir = Path.Combine(Log.Directory, "WebView2");
+            string dataDir = Path.Combine(Log.AppDataDirectory, "WebView2");
             var opts = new CoreWebView2EnvironmentOptions
             {
                 // 允许提示音在没有点击的情况下播放（只在用户开启“提示音”时才会响）
@@ -123,6 +123,7 @@ internal sealed class ClockSurface : IDisposable
         {
             _ready = true;
             if (_pendingConfig != null) PostConfig(_pendingConfig);
+            if (!_active) Post(new { type = "active", value = false }); // 页面重新加载后恢复“暂停”状态
             return;
         }
         Message?.Invoke(msg);
@@ -163,8 +164,11 @@ internal sealed class ClockSurface : IDisposable
     /// <summary>暂停/恢复页面刷新（隐藏、屏幕关闭、睡眠时暂停以节省资源）</summary>
     public void SetActive(bool active)
     {
+        if (active == _active) return; // 状态没变就不发消息
+        _active = active;
         if (_ready) Post(new { type = "active", value = active });
     }
+    private bool _active = true;
 
     public static int CurrentTzOffset() => (int)Math.Round(TimeZoneInfo.Local.GetUtcOffset(DateTime.UtcNow).TotalMinutes);
 

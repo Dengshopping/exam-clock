@@ -24,6 +24,8 @@ internal sealed class AppController : ApplicationContext
     private readonly ClockForm _clock;
     private readonly WallpaperManager _wallpaper = new();
     private readonly SystemWatcher _watcher;
+    private readonly FullscreenWatcher _fullscreen = new();
+    private bool _displayOn = true, _suspended;
     private readonly System.Windows.Forms.Timer _tzTimer = new() { Interval = 15000 };
     private readonly System.Windows.Forms.Timer _saveTimer = new() { Interval = 800 };
     private int _lastTz;
@@ -66,6 +68,9 @@ internal sealed class AppController : ApplicationContext
         SystemEvents.TimeChanged += OnTimeChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        _fullscreen.Changed += UpdateActivity;
+        _clock.DpiChanged += (_, _) => _clock.BeginInvoke(new Action(() => { EnsureClockOnScreen(); ScheduleSave(); }));
+        _clock.VisibleChanged += (_, _) => UpdateActivity();
         SystemEvents.SessionEnding += (_, _) => SaveNow();
 
         _lastTz = ClockSurface.CurrentTzOffset();
@@ -272,12 +277,14 @@ internal sealed class AppController : ApplicationContext
         if (e.Mode == PowerModes.Suspend)
         {
             Log.Info("系统进入睡眠，暂停刷新");
-            SetSurfacesActive(false);
+            _suspended = true;
+            UpdateActivity();
         }
         else if (e.Mode == PowerModes.Resume)
         {
             Log.Info("系统唤醒，重新读取系统时间");
-            SetSurfacesActive(true);
+            _suspended = false;
+            UpdateActivity();
             ResyncAll();
         }
     }
@@ -286,21 +293,31 @@ internal sealed class AppController : ApplicationContext
     {
         // 屏幕关闭时暂停渲染，节省资源；打开时立即刷新
         Log.Info(on ? "屏幕打开" : "屏幕关闭");
-        SetSurfacesActive(on);
+        _displayOn = on;
+        UpdateActivity();
         if (on) ResyncAll();
     }
 
-    private void SetSurfacesActive(bool active)
+    /// <summary>
+    /// 根据当前情况决定每个时钟画面要不要刷新和播放动画：
+    /// 屏幕关闭 / 睡眠 → 全部停下（并隐藏）；被同一显示器上的全屏程序挡住 → 只暂停（不隐藏，恢复时无闪烁）。
+    /// 窗口模式下如果时钟窗口“总在最前”，全屏程序挡不住它，就不暂停。
+    /// </summary>
+    private void UpdateActivity()
     {
+        bool sys = _displayOn && !_suspended;
+        var fs = _fullscreen.FullscreenBounds;
         if (_clock.Visible)
         {
-            _clock.Surface.Visible = active;
-            _clock.Surface.SetActive(active);
+            bool covered = fs is { } b && !_clock.TopMost && Screen.FromHandle(_clock.Handle).Bounds == b;
+            _clock.Surface.Visible = sys;
+            _clock.Surface.SetActive(sys && !covered);
         }
         if (_wallpaper.Surface is { } s)
         {
-            s.Visible = active;
-            s.SetActive(active);
+            bool covered = fs is { } b && WallpaperScreen().Bounds == b;
+            s.Visible = sys;
+            s.SetActive(sys && !covered);
         }
     }
 
@@ -312,6 +329,28 @@ internal sealed class AppController : ApplicationContext
             var s = Screen.FromHandle(_clock.Handle);
             _clock.Bounds = s.Bounds;
         }
+        else EnsureClockOnScreen();
+        _fullscreen.Check();
+    }
+
+    /// <summary>
+    /// 拔掉显示器、改分辨率或 DPI 之后：时钟窗口如果大部分跑到了屏幕外，就移回离它最近的显示器里，
+    /// 并且不超过那个显示器的可用区域。
+    /// </summary>
+    private void EnsureClockOnScreen()
+    {
+        if (_clock.IsFullscreen || _clock.WindowState != FormWindowState.Normal) return;
+        var r = _clock.Bounds;
+        var wa = Screen.FromRectangle(r).WorkingArea;
+        var vis = Rectangle.Intersect(wa, r);
+        bool mostlyVisible = vis.Width >= Math.Min(r.Width, wa.Width) * 0.6 && vis.Height >= Math.Min(r.Height, wa.Height) * 0.6;
+        if (mostlyVisible && r.Width <= wa.Width && r.Height <= wa.Height) return;
+        r.Width = Math.Min(r.Width, wa.Width); r.Height = Math.Min(r.Height, wa.Height);
+        r.X = Math.Clamp(r.X, wa.Left, wa.Right - r.Width);
+        r.Y = Math.Clamp(r.Y, wa.Top, wa.Bottom - r.Height);
+        Log.Info($"显示器变化后把时钟窗口移回屏幕内：{_clock.Bounds} → {r}");
+        _clock.Bounds = r;
+        ScheduleSave();
     }
 
     // =====================================================================
@@ -348,7 +387,7 @@ internal sealed class AppController : ApplicationContext
     // 菜单（托盘图标和时钟右键共用同一个菜单）
     // =====================================================================
     private ToolStripMenuItem _miExamEnabled = null!, _miFullscreen = null!, _miDark = null!, _miLight = null!,
-        _mi24 = null!, _mi12 = null!, _miSeconds = null!, _miTopMost = null!, _miOpacity = null!, _miFont = null!,
+        _mi24 = null!, _mi12 = null!, _miSeconds = null!, _miEffects = null!, _miTopMost = null!, _miOpacity = null!, _miFont = null!,
         _miWallpaper = null!, _miWindowMode = null!, _miMonitor = null!, _miAutoStart = null!;
 
     private ContextMenuStrip BuildMenu()
@@ -382,6 +421,8 @@ internal sealed class AppController : ApplicationContext
         hour.DropDownItems.Add(_mi12 = Item("12 小时制", () => { Settings.Hour12 = true; ApplySettings(); }));
         m.Items.Add(hour);
         m.Items.Add(_miSeconds = Item("显示秒", () => { Settings.ShowSeconds = !Settings.ShowSeconds; ApplySettings(); }));
+        // 背景漂移、冒号呼吸、秒数滚动；很旧的电脑上关掉最省资源
+        m.Items.Add(_miEffects = Item("动态效果", () => { Settings.Effects = !Settings.Effects; ApplySettings(); }));
         m.Items.Add(_miTopMost = Item("窗口置顶", () => { Settings.TopMost = !Settings.TopMost; ApplySettings(); }));
         _miOpacity = new ToolStripMenuItem("透明度") { Padding = new Padding(0, 3, 0, 3) };
         foreach (int p in new[] { 100, 90, 80, 70, 60, 50 })
@@ -433,6 +474,7 @@ internal sealed class AppController : ApplicationContext
         _mi24.Checked = !Settings.Hour12;
         _mi12.Checked = Settings.Hour12;
         _miSeconds.Checked = Settings.ShowSeconds;
+        _miEffects.Checked = Settings.Effects;
         _miTopMost.Checked = Settings.TopMost;
         _miTopMost.Enabled = !wp;
         _miOpacity.Enabled = !wp;
@@ -514,6 +556,7 @@ internal sealed class AppController : ApplicationContext
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         _watcher.Dispose();
+        _fullscreen.Dispose();
         _tzTimer.Dispose();
         _clock.Close();
         _clock.Dispose();

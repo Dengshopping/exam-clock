@@ -33,6 +33,8 @@ internal static class Program
         ApplicationConfiguration.Initialize(); // 高 DPI（PerMonitorV2）、视觉样式、默认字体
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => Log.Error("界面线程异常", e.Exception);
+        // 后台任务里没人处理的异常：记日志后忽略，不让它导致闪退
+        TaskScheduler.UnobservedTaskException += (_, e) => { Log.Error("后台任务异常", e.Exception); e.SetObserved(); };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             Log.Error("未处理异常", e.ExceptionObject as Exception);

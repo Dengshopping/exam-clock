@@ -5,3 +5,6 @@ obj/
 TestResults/
 node_modules/
 android/build/
+
+# 备份里的旧版 exe 只保存在本地，不提交到 Git
+backup/**/*.exe

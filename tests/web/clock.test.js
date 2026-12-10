@@ -176,23 +176,111 @@ const twoExams = {
     assert.equal((await snap(p)).state, 'running');
   });
 
-  await test('秒数强调色：只有秒的数字用电光紫，时/分/冒号保持主色；浅色加深；发光透明度 ≤ 0.25；变化时换动画名', async (p) => {
+  await test('数字样式：时/分实心主色带静态高光和描边；秒用紫色加淡发光；冒号主色缓慢呼吸；浅色加深', async (p) => {
     await open(p, `${D}T10:05:00`, {});
     const css = () => p.evaluate(() => {
-      const c = (id) => getComputedStyle(document.getElementById(id));
-      const colons = [...document.querySelectorAll('#time .colon')].map(e => getComputedStyle(e).color);
-      return { ss: c('ss').color, hh: c('hh').color, mm: c('mm').color, colons, shadow: c('ss').textShadow, dur: c('ss').animationDuration, name: c('ss').animationName };
+      const c = (el) => getComputedStyle(typeof el === 'string' ? document.getElementById(el) : el);
+      const colons = [...document.querySelectorAll('#time .colon')].map(e => ({ color: c(e).color, anim: c(e).animationName, dur: c(e).animationDuration }));
+      return { ss: c('ss').color, hh: c('hh').color, mm: c('mm').color, hhFill: c('hh').webkitTextFillColor, hhBg: c('hh').backgroundImage,
+               hhStroke: c('hh').webkitTextStrokeWidth, colons, shadow: c('ss').textShadow, hhOpacity: c('hh').opacity, hhFilter: c('hh').filter };
     });
     let r = await css();
-    assert.equal(r.ss, 'rgb(157, 107, 255)'); assert.equal(r.hh, 'rgb(242, 243, 245)'); assert.equal(r.mm, 'rgb(242, 243, 245)');
-    assert.ok(r.colons.length === 2 && r.colons.every(x => x === 'rgb(242, 243, 245)'), '冒号保持主色：' + r.colons);
+    assert.equal(r.ss, 'rgb(157, 107, 255)');
+    assert.equal(r.hh, 'rgb(242, 242, 245)'); assert.equal(r.mm, 'rgb(242, 242, 245)');
+    assert.ok(r.hhBg.includes('linear-gradient') && r.hhBg.includes('0.15'), '顶部高光：' + r.hhBg);
+    assert.ok(parseFloat(r.hhStroke) > 0, '描边');
+    assert.equal(r.hhOpacity, '1', '时分不透明'); assert.equal(r.hhFilter, 'none', '时分不模糊');
+    assert.ok(r.colons.length === 2 && r.colons.every(x => x.color === 'rgb(242, 242, 245)' && x.anim === 'colonBreath' && x.dur === '4s'), '冒号：' + JSON.stringify(r.colons));
     const alpha = (sh) => parseFloat(/rgba\([^)]*,\s*([\d.]+)\)/.exec(sh)[1]);
-    assert.ok(alpha(r.shadow) <= 0.25 && alpha(r.shadow) > 0, r.shadow);
-    assert.equal(r.dur, '0.15s');
-    const n0 = r.name; await p.clock.runFor(1000); r = await css();
-    assert.notEqual(r.name, n0, '秒数变化时动画名交替，重新播放淡入');
+    assert.ok(Math.abs(alpha(r.shadow) - 0.25) < 0.001, '秒数发光 = --accent-glow 0.25：' + r.shadow);
     await p.evaluate(() => window.examClock.applyConfig({ theme: 'light' })); r = await css();
     assert.equal(r.ss, 'rgb(124, 77, 255)', '浅色背景加深到 #7C4DFF'); assert.ok(alpha(r.shadow) <= 0.25);
+    assert.equal(r.hh, 'rgb(18, 18, 22)');
+  });
+
+  await test('秒数滚动：只有变化的那一位动，约 200ms、非线性缓动；第一帧不动', async (p) => {
+    await open(p, `${D}T10:05:00`, {});
+    const cells = () => p.evaluate(() => [...document.querySelectorAll('#ss .d')].map((d, i) => {
+      const cs = getComputedStyle(d), o = document.querySelectorAll('#ssold .d')[i];
+      return { text: d.textContent, cls: d.className, old: o.className === d.className && d.className !== 'd' ? o.textContent : '', anim: cs.animationName, dur: cs.animationDuration, ease: cs.animationTimingFunction };
+    }));
+    let c = await cells();
+    assert.deepEqual(c.map(x => x.cls), ['d', 'd'], '刚打开时不滚动');
+    await p.clock.runFor(1000); c = await cells();
+    assert.equal(c[0].text + c[1].text, '01');
+    assert.equal(c[0].cls, 'd', '十位没变，不动'); assert.equal(c[0].anim, 'none');
+    assert.ok(/^d r[ab]$/.test(c[1].cls), '个位滚动：' + c[1].cls); assert.equal(c[1].old, '0');
+    assert.equal(c[1].dur, '0.2s'); assert.notEqual(c[1].ease, 'linear');
+    const first = c[1].cls;
+    await p.clock.runFor(1000); c = await cells();
+    assert.notEqual(c[1].cls, first, '下一秒换动画名，重新播放'); assert.equal(c[1].old, '1');
+    await p.clock.runFor(8000); c = await cells();
+    assert.equal(c[0].text + c[1].text, '10'); assert.ok(/r[ab]/.test(c[0].cls), '进位时十位也滚动'); assert.equal(c[0].old, '0');
+    assert.equal(await p.evaluate(() => document.getElementById('ss').textContent), '10', '秒数的文字内容只有当前秒数（旧数字在叠加层 #ssold 里）');
+    // 旧数字叠加层与秒数逐格对齐
+    const al = await p.evaluate(() => { const a = [...document.querySelectorAll('#ss .d')].map(e => e.getBoundingClientRect()), b = [...document.querySelectorAll('#ssold .d')].map(e => e.getBoundingClientRect());
+      return a.map((r, i) => [Math.abs(r.left - b[i].left), Math.abs(r.top - b[i].top), Math.abs(r.width - b[i].width)]); });
+    // 进位动画进行中，新数字可能还带着位移，只比较水平位置和宽度
+    assert.ok(al.every(([dx, , dw]) => dx < 0.5 && dw < 0.5), '叠加层对齐：' + JSON.stringify(al));
+  });
+
+  await test('暂停：主程序通知暂停时停止刷新并暂停所有动画；恢复后立即按系统时间重画', async (p) => {
+    await open(p, `${D}T10:05:00`, {});
+    await p.evaluate(() => window.examClock.setActive(false));
+    const st = await p.evaluate(() => ({ paused: document.body.classList.contains('paused'),
+      colon: getComputedStyle(document.querySelector('#time .colon')).animationPlayState, bg: document.getElementById('bgdrift').style.transform }));
+    assert.equal(st.paused, true); assert.equal(st.colon, 'paused');
+    await p.clock.runFor(4000);
+    assert.equal(await p.evaluate(() => document.getElementById('bgdrift').style.transform), st.bg, '暂停时背景也不动');
+    await p.clock.setSystemTime(new Date(`${D}T10:05:00`));
+    await p.clock.runFor(5000);
+    assert.equal((await snap(p)).time, '10:05:00', '暂停时不刷新');
+    await p.evaluate(() => window.examClock.setActive(true));
+    assert.equal((await snap(p)).time, '10:05:05', '恢复后立即显示当前时间');
+    assert.equal(await p.evaluate(() => document.body.classList.contains('paused')), false);
+  });
+
+  await test('背景漂移：由系统时间直接算出、每 2 秒更新一次、只用 transform；冒号呼吸分 12 级；关闭动态效果后全部静止', async (p) => {
+    await open(p, `${D}T10:05:00`, {});
+    const bg = () => p.evaluate(() => document.getElementById('bgdrift').style.transform);
+    const a = await bg(); assert.ok(/^translate3d\(/.test(a), a);
+    await p.clock.runFor(1000); assert.equal(await bg(), a, '奇数秒不更新');
+    await p.clock.runFor(1000); const b = await bg(); assert.notEqual(b, a, '每 2 秒更新');
+    const cs = await p.evaluate(() => { const c = getComputedStyle(document.getElementById('bgdrift')); return { anim: c.animationName, colonEase: getComputedStyle(document.querySelector('#time .colon')).animationTimingFunction }; });
+    assert.equal(cs.anim, 'none', '背景没有连续动画'); assert.ok(/^steps\(12(, end)?\)$/.test(cs.colonEase), cs.colonEase);
+    // 同一时刻位置相同（不累加）
+    const p2 = await test.browser.newPage(); await p2.clock.install({ time: new Date(`${D}T10:05:02`) }); await p2.goto(html);
+    const nums = (t) => t.match(/-?[\d.]+/g).map(Number);
+    const b2 = await p2.evaluate(() => document.getElementById('bgdrift').style.transform); await p2.close();
+    assert.ok(nums(b2).every((v, i) => Math.abs(v - nums(b)[i]) < 0.02), '同一时刻位置相同：' + b + ' / ' + b2);
+    await p.evaluate(() => window.examClock.applyConfig({ effects: false }));
+    const off = await p.evaluate(() => ({ bg: document.getElementById('bgdrift').style.transform, colon: getComputedStyle(document.querySelector('#time .colon')).animationName }));
+    assert.deepEqual(off, { bg: '', colon: 'none' });
+    await p.clock.runFor(1000);
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#ss .d')].map(d => d.className)), ['d', 'd'], '关闭动态效果后秒数不滚动');
+  });
+
+  await test('对比度：深色/浅色下主文字、次要文字、秒数、提醒色都足够清晰（WCAG）', async (p) => {
+    await open(p, `${D}T10:05:00`, {});
+    for (const theme of ['dark', 'light']) {
+      await p.evaluate((t) => window.examClock.applyConfig({ theme: t }), theme);
+      const res = await p.evaluate(() => {
+        const cs = getComputedStyle(document.body);
+        const v = (n) => cs.getPropertyValue(n).trim();
+        const probe = document.createElement('div'); document.body.appendChild(probe);
+        const rgb = (col) => { probe.style.color = col; const m = getComputedStyle(probe).color.match(/[\d.]+/g).map(Number); return m; };
+        const bg = rgb(v('--bg'));
+        const over = (c) => c.length === 4 ? [0, 1, 2].map(i => c[i] * c[3] + bg[i] * (1 - c[3])) : c;
+        const lum = (c) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+        const ratio = (n) => { const a = lum(over(rgb(v(n)))), b = lum(bg); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+        const r = {}; for (const n of ['--text-main', '--text-2', '--text-sub', '--accent', '--warn']) r[n] = +ratio(n).toFixed(2);
+        probe.remove(); return r;
+      });
+      assert.ok(res['--text-main'] >= 15, theme + ' 主文字 ' + res['--text-main']);
+      for (const n of ['--text-2', '--text-sub', '--warn']) assert.ok(res[n] >= 4.5, theme + ' ' + n + ' 对比度 ' + res[n] + ' < 4.5');
+      // 强调色只用于大号秒数和进度线：按 WCAG 大字号标准（≥ 3:1）
+      assert.ok(res['--accent'] >= 3, theme + ' --accent 对比度 ' + res['--accent']);
+    }
   });
 
   await test('倒计时：今天没有考试时显示“距 X 考试还有 N 天”，按日历天数算', async (p) => {
@@ -321,11 +409,11 @@ const twoExams = {
   await test('深色/浅色主题切换', async (p) => {
     await open(p, `${D}T10:00:00`, {});
     const bg = () => p.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    assert.equal(await bg(), 'rgb(14, 15, 17)');
+    assert.equal(await bg(), 'rgb(14, 14, 16)');
     await p.evaluate(() => window.examClock.applyConfig({ theme: 'light' }));
-    assert.equal(await bg(), 'rgb(246, 246, 244)');
+    assert.equal(await bg(), 'rgb(245, 245, 243)');
     await p.evaluate(() => window.examClock.applyConfig({ theme: 'dark' }));
-    assert.equal(await bg(), 'rgb(14, 15, 17)');
+    assert.equal(await bg(), 'rgb(14, 14, 16)');
   });
 
   await test('全屏时隐藏鼠标指针', async (p) => {
@@ -339,7 +427,8 @@ const twoExams = {
     await open(p, `${D}T10:00:00`, {});
     const widths = await p.evaluate(() => ['00:00:00', '11:11:11', '18:48:58', '21:17:41'].map(t => {
       const [h, m, s] = t.split(':');
-      document.getElementById('hh').textContent = h; document.getElementById('mm').textContent = m; document.getElementById('ss').textContent = s;
+      document.getElementById('hh').textContent = h; document.getElementById('mm').textContent = m;
+      const d = document.querySelectorAll('#ss .d'); d[0].textContent = s[0]; d[1].textContent = s[1];
       return document.getElementById('time').getBoundingClientRect().width;
     }));
     assert.ok(Math.max(...widths) - Math.min(...widths) < 0.5, JSON.stringify(widths));
@@ -378,7 +467,7 @@ const twoExams = {
     }));
     await p.clock.runFor(1000);
     const muts = await p.evaluate(() => window.__count());
-    // 每秒：秒数、剩余时间、进度条 —— 少量变更
+    // 每秒：秒数个位（文字、旧数字、动画类各一次）、剩余时间、进度条 —— 少量变更
     assert.ok(muts <= 6, '每秒 DOM 变更次数 ' + muts);
   });
 

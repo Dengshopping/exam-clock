@@ -6,42 +6,59 @@
 <title>考场时钟</title>
 <style>
 /* =====================================================================
-   一、配色（想改颜色就改这里）
+   一、样式变量（颜色、模糊、透明度都集中在这里，想微调就改这里）
    ---------------------------------------------------------------------
-   --bg        背景色
-   --fg        主文字（时间数字）
-   --fg2       次要文字（科目、剩余时间的标签）
-   --fg3       更次要的文字（日期、时间段）
-   --line      分隔线
-   --track     进度条底色
-   --accent    强调色（只用于“秒”的数字：电光紫；浅色背景下加深以保证对比度）
-   --accent-glow  秒数的发光色（同色，透明度 ≤ 0.25）
-   --bar       进度条颜色（低饱和灰蓝）
-   --warn      最后几分钟的提醒色（琥珀色）
+   深色主题写在 :root / body.theme-dark，浅色主题写在 body.theme-light。
+   透明度类变量（--accent-glow、--glass-*、--digit-*）填 0～1 之间的数字。
    ===================================================================== */
 :root, body.theme-dark {
-  --bg:     #0E0F11;
-  --fg:     #F2F3F5;
-  --fg2:    #B4B9C0;
-  --fg3:    #7D838B;
-  --line:   #24272B;
-  --track:  #24272B;
-  --accent: #9D6BFF;
-  --accent-glow: rgba(157, 107, 255, 0.22);
-  --bar:    #8FA6C4;
-  --warn:   #E3A64B;
+  --accent: #9D6BFF;            /* 强调色：电光紫（秒数、进度线） */
+  --accent-rgb: 157, 107, 255;  /* 同一个紫色的 RGB 写法（用于半透明发光；改 --accent 时一起改） */
+  --accent-glow: 0.25;          /* 秒数发光强度 */
+  --text-main: #F2F2F5;         /* 主文字（时、分、科目） */
+  --text-2: #B9BCC4;            /* 第二层文字（剩余时间标签、距开考等） */
+  --text-sub: rgba(255,255,255,0.55); /* 次要文字（日期、星期、时间段） */
+  --bg: #0E0E10;                /* 背景 */
+  --bg-drift-1: rgba(70, 60, 120, 0.10);  /* 背景漂移渐变：偏紫的暗色（极淡） */
+  --bg-drift-2: rgba(30, 70, 110, 0.08);  /* 背景漂移渐变：偏蓝的暗色（极淡） */
+  --warn: #E3A64B;              /* 最后几分钟的提醒色（琥珀色） */
+  --track: rgba(255,255,255,0.08); /* 进度线的底色 */
+
+  --glass-radius: 18px;         /* 卡片圆角 */
+  --glass-blur: 24px;           /* 模糊强度 */
+  --glass-saturate: 160%;       /* 饱和度增强 */
+  --glass-tint: 0.08;           /* 玻璃底色白色透明度 */
+  --glass-border: 0.18;         /* 描边白色透明度 */
+  --glass-highlight: 0.22;      /* 左上角高光透明度 */
+  --glass-shadow: 0.35;         /* 阴影黑色透明度 */
+
+  --digit-highlight: 0.15;      /* 数字顶部高光 */
+  --digit-stroke: 0.15;         /* 数字内侧描边 */
+  --digit-stroke-rgb: 255, 255, 255; /* 数字描边颜色（RGB） */
+
+  --blob-blur: 45px;            /* 背景色块模糊（设置窗口用） */
 }
 body.theme-light {
-  --bg:     #F6F6F4;
-  --fg:     #111214;
-  --fg2:    #4A4F55;
-  --fg3:    #80858C;
-  --line:   #E1E1DD;
-  --track:  #E3E3DF;
-  --accent: #7C4DFF;
-  --accent-glow: rgba(124, 77, 255, 0.18);
-  --bar:    #4E6A8F;
-  --warn:   #B26F12;
+  --accent: #7C4DFF;            /* 浅色背景：强调色加深，保证对比度 */
+  --accent-rgb: 124, 77, 255;
+  --accent-glow: 0.18;
+  --text-main: #121216;
+  --text-2: #43464D;
+  --text-sub: rgba(0,0,0,0.55);
+  --bg: #F5F5F3;
+  --bg-drift-1: rgba(124, 77, 255, 0.05);
+  --bg-drift-2: rgba(46, 123, 255, 0.04);
+  --warn: #9A5C0A;               /* 浅色背景：琥珀色加深，对比度 ≥ 4.5 */
+  --track: rgba(0,0,0,0.08);
+
+  --glass-tint: 0.55;           /* 浅色背景上玻璃要更白一些才看得出来 */
+  --glass-border: 0.9;
+  --glass-highlight: 0.6;
+  --glass-shadow: 0.10;
+
+  --digit-highlight: 0.10;      /* 深色数字上的高光要更淡，避免发灰 */
+  --digit-stroke: 0.10;
+  --digit-stroke-rgb: 0, 0, 0;
 }
 
 /* =====================================================================
@@ -50,6 +67,23 @@ body.theme-light {
    --t 是程序根据窗口大小自动算出的“时间数字字号”（单位 px），
    其余文字都按它的比例缩放。整体放大/缩小请用右键菜单“字号”。
    ===================================================================== */
+/* 时间数字字体：开源 Inter（SIL OFL 1.1 许可，见 Web/fonts/Inter-LICENSE.txt），
+   只保留 0-9 和冒号，常规 400 和中粗 500 两种粗细（各约 2KB，已合并字形内部重叠的轮廓，加描边时不会出现接缝），
+   直接内嵌在页面里，不需要联网。原始字体文件在 Web/fonts/ */
+@font-face {
+  font-family: "ExamClock Digits";
+  src: url(data:font/woff2;base64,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) format("woff2");
+  font-weight: 100 449;
+  font-display: block;
+  unicode-range: U+0020, U+0030-003A;
+}
+@font-face {
+  font-family: "ExamClock Digits";
+  src: url(data:font/woff2;base64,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) format("woff2");
+  font-weight: 450 900;
+  font-display: block;
+  unicode-range: U+0020, U+0030-003A;
+}
 :root {
   --t: 200px;
   --size-header:   calc(var(--t) * 0.095);  /* 顶部：考试名称 / 考场号 */
@@ -58,9 +92,9 @@ body.theme-light {
   --size-value:    calc(var(--t) * 0.30);   /* 剩余时间 / 距开考 */
   --size-label:    calc(var(--t) * 0.095);  /* “剩余时间”等小标签 */
   --size-range:    calc(var(--t) * 0.125);  /* 考试时间段 09:00 – 11:00 */
-  --bar-height:    max(3px, calc(var(--t) * 0.018)); /* 进度条粗细 */
+  --line-height:   max(2px, calc(var(--t) * 0.012)); /* 时间下方进度线粗细 */
 
-  --font-num: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI",
+  --font-num: "ExamClock Digits", "Segoe UI Variable Display", "Segoe UI",
               "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
   --font-cn:  "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI",
               "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
@@ -70,7 +104,7 @@ body.theme-light {
 html, body { width: 100%; height: 100%; overflow: hidden; }
 body {
   background: var(--bg);
-  color: var(--fg);
+  color: var(--text-main);
   font-family: var(--font-cn);
   /* 等宽数字：秒数跳动时数字不左右晃动 */
   font-variant-numeric: tabular-nums;
@@ -85,6 +119,21 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
 
 .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 
+/* 暂停：窗口隐藏、被全屏程序挡住、屏幕关闭、睡眠时，所有动画停下（不再产生任何画面刷新） */
+body.paused *, body.paused *::before, body.paused *::after { animation-play-state: paused !important; }
+
+/* ---- 背景：极淡的深色渐变，非常缓慢地漂移（只动 transform，不引起重新布局） ----
+   省资源：不用连续动画（整屏每秒重画 60 次很费 CPU），而是借每秒刷新的机会，每 2 秒挪动约 1 像素，肉眼看是连续的缓慢漂移 */
+#bgdrift {
+  position: fixed; left: -25%; top: -25%; width: 150%; height: 150%;
+  pointer-events: none;
+  background:
+    radial-gradient(40% 45% at 30% 35%, var(--bg-drift-1), transparent 70%),
+    radial-gradient(45% 40% at 72% 68%, var(--bg-drift-2), transparent 70%);
+}
+/* 关闭“动态效果”时：背景不漂移、冒号不呼吸、秒数不滚动（适合很旧的电脑） */
+body.no-effects #time .colon, body.no-effects #ss .d, body.no-effects #ssold .d { animation: none !important; }
+
 /* 整体纵向布局：顶部信息 / 中间时间 / 下方考试信息 */
 #stage {
   position: absolute; inset: 0;
@@ -97,7 +146,7 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
   position: absolute; top: 5vh; left: 0; right: 0;
   text-align: center;
   font-size: var(--size-header);
-  color: var(--fg3);
+  color: var(--text-sub);
   letter-spacing: 0.12em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   padding: 0 4vw;
@@ -105,41 +154,104 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
 #header .sep { margin: 0 0.8em; opacity: 0.5; }
 
 /* ---- 时间 ---- */
-#clock { text-align: center; line-height: 1; }
+#clock { text-align: center; line-height: 1; display: flex; flex-direction: column; align-items: center; }
 #time {
   display: inline-flex; align-items: baseline; justify-content: center;
   font-size: var(--t);
   font-weight: 400;
   letter-spacing: -0.01em;
   white-space: nowrap;
-  color: var(--fg);
+  color: var(--text-main);
 }
-#time .colon { padding: 0 0.02em; position: relative; top: -0.06em; }
-#time .sec   { color: var(--accent); text-shadow: 0 0 0.28em var(--accent-glow); animation: 150ms ease-out both; }
-@keyframes secFadeA { from { opacity: 0.35; } to { opacity: 1; } }
-@keyframes secFadeB { from { opacity: 0.35; } to { opacity: 1; } }
+/* 时和分：实心高对比。顶部一道很淡的高光 + 一圈极淡的描边，都是静态样式，只在数字变化时重画 */
+#hh, #mm {
+  color: var(--text-main);
+  background: linear-gradient(180deg, rgba(255,255,255,var(--digit-highlight)) 0%, rgba(255,255,255,0) 42%), var(--text-main);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 0.008em rgba(var(--digit-stroke-rgb), var(--digit-stroke));
+}
+/* 冒号：主色，缓慢呼吸（只改透明度，4 秒一个来回）。
+   省资源：分成 12 个小台阶（每秒约 3 次、每次透明度只变 0.09，看起来是柔和的渐变而不是闪烁），
+   浏览器在台阶之间不需要重画；连续平滑的动画在没有独立显卡的电脑上 CPU 占用会高出约 10 倍 */
+#time .colon {
+  padding: 0 0.02em; position: relative; top: -0.06em;
+  color: var(--text-main);
+  animation: colonBreath 4s steps(12) infinite;
+}
+@keyframes colonBreath { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+
+/* 秒：强调色 + 极淡同色发光，不叠加别的效果 */
+#secwrap { position: relative; }
+#ss, #ssold { color: var(--accent); text-shadow: 0 0 0.28em rgba(var(--accent-rgb), var(--accent-glow)); }
+/* 秒数每一位单独一格；只有变化的那一位滚动：旧数字向上淡出，新数字从下方淡入（约 200ms，缓动曲线）。
+   旧数字放在叠在秒数正上方的 #ssold 里（真实元素，比伪元素省一半 CPU），不影响秒数本身的文字 */
+#ss .d, #ssold .d { display: inline-block; }
+#ssold { position: absolute; right: 0; top: 0; pointer-events: none; }
+#ssold .d { opacity: 0; }
+#ss .d.ra    { animation: digInA  200ms cubic-bezier(0.22, 0.8, 0.3, 1) both; }
+#ss .d.rb    { animation: digInB  200ms cubic-bezier(0.22, 0.8, 0.3, 1) both; }
+#ssold .d.ra { animation: digOutA 200ms cubic-bezier(0.22, 0.8, 0.3, 1) both; }
+#ssold .d.rb { animation: digOutB 200ms cubic-bezier(0.22, 0.8, 0.3, 1) both; }
+@keyframes digInA  { from { transform: translateY(0.32em); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes digInB  { from { transform: translateY(0.32em); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes digOutA { from { transform: none; opacity: 1; } to { transform: translateY(-0.32em); opacity: 0; } }
+@keyframes digOutB { from { transform: none; opacity: 1; } to { transform: translateY(-0.32em); opacity: 0; } }
+
 #ampm {
   font-family: var(--font-cn);
   font-size: calc(var(--t) * 0.16);
-  color: var(--fg3);
+  color: var(--text-sub);
   margin-right: 0.5em;
   font-weight: 400;
   letter-spacing: 0.05em;
 }
+
+/* 剩余时间进度线：时间正下方，很细；用 transform 缩放，只触发合成，不重排 */
+#bar {
+  width: 100%;
+  margin-top: calc(var(--t) * 0.07);
+  height: var(--line-height);
+  background: var(--track);
+  border-radius: 999px;
+  overflow: hidden;
+}
+#bar[hidden] { display: none; }
+#bar-fill {
+  height: 100%; width: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+#clock.state-warning #bar-fill { background: var(--warn); }
+
 #date {
   margin-top: calc(var(--t) * 0.14);
   font-size: var(--size-date);
-  color: var(--fg3);
+  color: var(--text-sub);
   letter-spacing: 0.08em;
   white-space: nowrap;
 }
+#bar:not([hidden]) + #date { margin-top: calc(var(--t) * 0.09); }
 
-/* ---- 考试信息 ---- */
+/* ---- 考试信息：普通毛玻璃卡片（只模糊，不折射） ---- */
 #exam {
+  position: relative;
   width: min(92vw, calc(var(--t) * 4.4));
-  margin-top: calc(var(--t) * 0.26);
-  padding-top: calc(var(--t) * 0.17);
-  border-top: 1px solid var(--line);
+  margin-top: calc(var(--t) * 0.24);
+  padding: calc(var(--t) * 0.13) calc(var(--t) * 0.18);
+  border-radius: var(--glass-radius);
+  background: rgba(255,255,255,var(--glass-tint));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  box-shadow: 0 14px 32px rgba(0,0,0,var(--glass-shadow)), inset 0 1px 0 rgba(255,255,255,calc(var(--glass-border) * 0.6));
+}
+/* 1px 描边：上亮下暗的渐变 */
+#exam::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255,255,255,var(--glass-border)), rgba(255,255,255,calc(var(--glass-border) * 0.25)));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
 }
 #exam[hidden] { display: none; }
 .exam-row {
@@ -151,19 +263,19 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
 #subject {
   font-size: var(--size-subject);
   font-weight: 600;
-  color: var(--fg);
+  color: var(--text-main);
   line-height: 1.1;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 #range {
   margin-top: calc(var(--t) * 0.05);
   font-size: var(--size-range);
-  color: var(--fg3);
+  color: var(--text-sub);
   white-space: nowrap;
 }
 #label {
   font-size: var(--size-label);
-  color: var(--fg3);
+  color: var(--text-sub);
   letter-spacing: 0.15em;
   margin-bottom: calc(var(--t) * 0.03);
   white-space: nowrap;
@@ -171,58 +283,44 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
 #value {
   font-size: var(--size-value);
   font-weight: 500;
-  color: var(--fg2);
+  color: var(--text-2);
   line-height: 1.1;
   white-space: nowrap;
 }
-#value .unit { font-family: var(--font-cn); font-size: 0.5em; margin-left: 0.15em; color: var(--fg3); font-weight: 400; }
+#value .unit { font-family: var(--font-cn); font-size: 0.5em; margin-left: 0.15em; color: var(--text-sub); font-weight: 400; }
 
-/* 细进度条：用 transform 缩放，只触发合成，不重排 */
-#bar {
-  margin-top: calc(var(--t) * 0.12);
-  height: var(--bar-height);
-  background: var(--track);
-  border-radius: 999px;
-  overflow: hidden;
-}
-#bar[hidden] { display: none; }
-#bar-fill {
-  height: 100%; width: 100%;
-  background: var(--bar);
-  transform-origin: left center;
-  transform: scaleX(0);
-}
 #next {
   margin-top: calc(var(--t) * 0.09);
   font-size: var(--size-range);
-  color: var(--fg3);
+  color: var(--text-sub);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 #next[hidden] { display: none; }
 #countdown {
   margin-top: calc(var(--t) * 0.20);
   font-size: var(--size-range);
-  color: var(--fg2);
+  color: var(--text-2);
   letter-spacing: 0.04em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   max-width: 94vw;
 }
 #countdown[hidden] { display: none; }
-#countdown .cd-n { color: var(--fg); font-weight: 500; }
+#countdown .cd-n { color: var(--text-main); font-weight: 500; }
 
 /* 状态配色 */
-#exam.state-running #value { color: var(--fg); }
+#exam.state-running #value { color: var(--text-main); }
 #exam.state-warning #value { color: var(--warn); }
 #exam.state-warning #label { color: var(--warn); }
-#exam.state-warning #bar-fill { background: var(--warn); }
-#exam.state-ended #value { color: var(--fg2); }
+#exam.state-ended #value { color: var(--text-2); }
 </style>
 </head>
 <body class="theme-dark">
+<div id="bgdrift"></div>
 <div id="stage">
   <div id="header" hidden></div>
   <div id="clock">
-    <div id="time" class="num"><span id="ampm" hidden></span><span id="hh">00</span><span class="colon">:</span><span id="mm">00</span><span id="secwrap"><span class="colon">:</span><span id="ss" class="sec">00</span></span></div>
+    <div id="time" class="num"><span id="ampm" hidden></span><span id="hh">00</span><span class="colon">:</span><span id="mm">00</span><span id="secwrap"><span class="colon">:</span><span id="ss" class="sec"><span class="d">0</span><span class="d">0</span></span><span id="ssold" aria-hidden="true"><span class="d">0</span><span class="d">0</span></span></span></div>
+    <div id="bar" hidden><div id="bar-fill"></div></div>
     <div id="date"></div>
   </div>
   <div id="exam" hidden>
@@ -236,7 +334,6 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
         <div id="value" class="num"></div>
       </div>
     </div>
-    <div id="bar" hidden><div id="bar-fill"></div></div>
     <div id="next"></div>
   </div>
   <div id="countdown" hidden></div>
@@ -268,6 +365,7 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
     endHoldMinutes: 30,     // 当天最后一场结束后，“考试结束”保留 N 分钟
     showUpcoming: true,     // 在底部用小字列出今天后续的场次
     showCountdown: true,    // 今天没有考试时，显示“距下一场考试还有 N 天”
+    effects: true,          // 动态效果：背景漂移、冒号呼吸、秒数滚动（关闭后最省资源）
     fullscreen: false,
     exams: []               // [{date:"2026-12-07", subject:"数学", start:"09:00", end:"11:00"}]
   };
@@ -278,7 +376,7 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
   let lastFitKey = "";
   let lastExamState = null; // 用于检测“进入最后 N 分钟”的瞬间，播放一次提示音
   const textCache = new Map();
-  let secFlip = false;      // 秒数淡入：交替两个动画名
+  let secRoll = !matchMedia("(prefers-reduced-motion: reduce)").matches; // 第一次画面不滚动；系统关闭动画时也不滚动
 
   const $ = (id) => document.getElementById(id);
   const host = (window.chrome && window.chrome.webview) ? window.chrome.webview : null;
@@ -380,6 +478,20 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
     return { days: sameDay[0].days, mo: sameDay[0].mo, da: sameDay[0].da, first: sameDay[0], count: sameDay.length };
   }
 
+  /**
+   * 背景漂移：位置由系统时间直接算出（不累加），每 2 秒更新一次。
+   * 横向 3 分钟、纵向 4 分钟一个来回，幅度为背景层的 ±4% / ±3%（1080p 屏幕上约每 2 秒 1～2 像素）。
+   */
+  function drift(now) {
+    if (!cfg.effects) { if (textCache.get("drift") !== "none") { textCache.set("drift", "none"); $("bgdrift").style.transform = ""; } return; }
+    if (now.s % 2 && textCache.has("drift")) return;
+    const t = now.utcMs / 1000, TAU = Math.PI * 2;
+    const v = "translate3d(" + (4 * Math.sin(TAU * t / 180)).toFixed(2) + "%," + (3 * Math.sin(TAU * t / 240 + 1)).toFixed(2) + "%,0)";
+    if (textCache.get("drift") === v) return;
+    textCache.set("drift", v);
+    $("bgdrift").style.transform = v;
+  }
+
   // ---------- 渲染 ----------
   /** 只有文字真的变化时才写 DOM，避免无谓重绘 */
   function setText(id, text, html) {
@@ -393,6 +505,28 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
     if (el.hidden !== hidden) el.hidden = hidden;
   }
   function setClass(el, cls) { if (el.className !== cls) el.className = cls; }
+
+  /**
+   * 秒数：每一位是一个单独的格子，只改变化的那一位。
+   * 旧数字放进叠在上方的 #ssold 对应格子里向上淡出，新数字从下方淡入（ra / rb 两个类交替，用来重新播放动画，不需要强制重排）。
+   */
+  function setSeconds(text) {
+    if (textCache.get("ss") === text) return;
+    const prev = textCache.get("ss");
+    textCache.set("ss", text);
+    const cells = $("ss").children, olds = $("ssold").children;
+    for (let i = 0; i < 2; i++) {
+      const c = cells[i], o = olds[i], ch = text[i];
+      if (c.textContent === ch) continue;
+      const animate = secRoll && active && cfg.effects && prev !== undefined;
+      if (animate) {
+        o.textContent = c.textContent;
+        const k = c.className === "d ra" ? "d rb" : "d ra";
+        c.className = k; o.className = k;
+      } else if (c.className !== "d") { c.className = "d"; o.className = "d"; }
+      c.textContent = ch;
+    }
+  }
 
   function render() {
     const now = readNow();
@@ -408,13 +542,8 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
     }
     setHidden("ampm", !cfg.hour12);
     setText("mm", pad(now.mi));
-    const ssText = pad(now.s);
-    if (textCache.get("ss") !== ssText) {
-      // 秒数变化：约 150ms 的轻微淡入（只动透明度，不闪烁）。交替使用两个同样的动画名即可重新播放，不需要强制重排
-      secFlip = !secFlip;
-      $("ss").style.animationName = secFlip ? "secFadeA" : "secFadeB";
-    }
-    setText("ss", ssText);
+    setSeconds(pad(now.s));
+    drift(now);
     setHidden("secwrap", !cfg.showSeconds);
     setText("date", now.y + "年" + now.mo + "月" + now.da + "日 " + WEEK[now.wd]);
 
@@ -422,6 +551,7 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
     const info = computeExam(now, cfg);
     const examEl = $("exam");
     setHidden("exam", !info);
+    if (!info) { setHidden("bar", true); setClass($("clock"), ""); }
     if (info) {
       setClass(examEl, "state-" + info.state);
       setText("subject", info.exam.subject);
@@ -436,6 +566,7 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
         setText("label", "剩余时间");
         setText("value", fmtHMS(info.remain));
       }
+      setClass($("clock"), info.state === "warning" ? "state-warning" : "");
       const showBar = info.state === "running" || info.state === "warning";
       setHidden("bar", !showBar);
       if (showBar) {
@@ -545,6 +676,7 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
     document.body.classList.toggle("theme-light", cfg.theme === "light");
     document.body.classList.toggle("theme-dark", cfg.theme !== "light");
     document.body.classList.toggle("fullscreen", !!cfg.fullscreen);
+    document.body.classList.toggle("no-effects", !cfg.effects);
     const parts = [String(cfg.examTitle || "").trim(), String(cfg.roomNo || "").trim()].filter(Boolean);
     const showHeader = cfg.examEnabled && parts.length > 0;
     if (showHeader) {
@@ -557,7 +689,9 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
     $("header").hidden = !showHeader;
     lastFitKey = "";
     textCache.clear();
+    secRoll = false;  // 换配置后的第一帧不滚动
     render();
+    secRoll = !matchMedia("(prefers-reduced-motion: reduce)").matches;
     schedule();
   }
 
@@ -568,11 +702,15 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
       if (m.type === "config") { if (typeof m.tzOffset === "number") hostTzOffset = m.tzOffset; applyConfig(m.config); }
       else if (m.type === "tz") { hostTzOffset = m.offset; render(); schedule(); }
       else if (m.type === "resync") { render(); schedule(); }
-      else if (m.type === "active") {
-        active = !!m.value;
-        if (active) { render(); schedule(); } else clearTimeout(timer);
-      }
+      else if (m.type === "active") setActive(!!m.value);
     });
+  }
+
+  /** 暂停/恢复：暂停时停掉每秒刷新和所有 CSS 动画；恢复时立即按系统时间重画 */
+  function setActive(v) {
+    active = v;
+    document.body.classList.toggle("paused", !active || document.hidden);
+    if (active && !document.hidden) { render(); schedule(); } else clearTimeout(timer);
   }
 
   // 鼠标：左键按住移动 3 像素以上才开始拖动窗口（这样双击仍能被识别），双击切换全屏，右键弹出菜单
@@ -591,10 +729,12 @@ body.fullscreen, body.fullscreen * { cursor: none !important; }
   });
   window.addEventListener("resize", () => { lastFitKey = ""; render(); });
   // 页面从后台恢复（如系统唤醒）时立即重新读取系统时间
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { render(); schedule(); } });
+  document.addEventListener("visibilitychange", () => setActive(active));
+  // 内嵌数字字体加载完成后重新计算字号（字体宽度和后备字体不同）
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { lastFitKey = ""; render(); });
 
   // 供测试和主程序调用
-  window.examClock = { applyConfig, render, computeExam, computeCountdown, readNow, setTzOffset: (o) => { hostTzOffset = o; render(); } };
+  window.examClock = { applyConfig, render, computeExam, computeCountdown, readNow, setActive, setTzOffset: (o) => { hostTzOffset = o; render(); } };
 
   applyConfig({});
   post("ready");

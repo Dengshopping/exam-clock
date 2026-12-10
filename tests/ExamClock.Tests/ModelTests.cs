@@ -158,4 +158,19 @@ public class SettingsStoreTests
         Assert.True(l.ShowSeconds);
         Directory.Delete(dir, true);
     }
+
+    [Fact] public void Effects_defaults_on_roundtrips_and_reaches_page()
+    {
+        Assert.True(new AppSettings().Effects);
+        var dir = Path.Combine(Path.GetTempPath(), "examclock-test-" + Guid.NewGuid());
+        var store = new SettingsStore(Path.Combine(dir, "settings.json"));
+        store.Save(new AppSettings { Effects = false });
+        Assert.False(store.Load().Effects);
+        // 旧版设置文件里没有这一项：读出来应是默认开启
+        File.WriteAllText(store.FilePath, "{\"Theme\":\"dark\"}");
+        Assert.True(store.Load().Effects);
+        var json = System.Text.Json.JsonSerializer.Serialize(new AppSettings { Effects = false }.ToWebConfig(false));
+        Assert.Contains("\"effects\":false", json);
+        Directory.Delete(dir, true);
+    }
 }

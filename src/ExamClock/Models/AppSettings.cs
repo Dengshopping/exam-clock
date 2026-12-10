@@ -59,6 +59,8 @@ public sealed class AppSettings
     /// <summary>在时钟底部用小字列出今天后续的场次</summary>
     public bool ShowUpcoming { get; set; } = true;
     public bool ShowCountdown { get; set; } = true;
+    /// <summary>动态效果：背景漂移、冒号呼吸、秒数滚动。关闭后最省资源（适合很旧的电脑）</summary>
+    public bool Effects { get; set; } = true;
     /// <summary>自动删除日期早于今天的考试场次（默认关闭）</summary>
     public bool AutoDeleteExpired { get; set; } = false;
     public List<ExamSession> Exams { get; set; } = new();
@@ -108,6 +110,7 @@ public sealed class AppSettings
         endHoldMinutes = EndHoldMinutes,
         showUpcoming = ShowUpcoming,
         showCountdown = ShowCountdown,
+        effects = Effects,
         fullscreen,
         exams = Exams.Select(e => new { date = e.Date, subject = e.Subject, start = e.Start, end = e.End }).ToArray()
     };

@@ -10,7 +10,7 @@ internal static class Theme
 {
     // 时钟背景色（需与 index.html 中 --bg 保持一致，用于网页加载前的底色，避免闪白）
     public static Color ClockBackground(string theme) =>
-        theme == "light" ? Color.FromArgb(0xF6, 0xF6, 0xF4) : Color.FromArgb(0x0E, 0x0F, 0x11);
+        theme == "light" ? Color.FromArgb(0xF5, 0xF5, 0xF3) : Color.FromArgb(0x0E, 0x0E, 0x10);
 
     // 设置窗口 / 菜单配色：黑白灰 + 一个低饱和强调色
     public static readonly Color Window = Color.FromArgb(0xFF, 0xFF, 0xFF);

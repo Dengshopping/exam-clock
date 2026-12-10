@@ -221,7 +221,7 @@ internal sealed class SettingsForm : Form
 
         p.Controls.Add(Section("文件位置"));
         var path = MutedLabel(Services.Log.Directory.Replace(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "%LocalAppData%") + "  （日志）");
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "%LocalAppData%") + "  （日志文件夹）");
         var open = new FlatButton("打开设置文件夹") { Width = 140 };
         open.Click += (_, _) =>
         {
