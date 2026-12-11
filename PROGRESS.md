@@ -30,7 +30,7 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 | `src/ExamClock/Services/` | `Log.cs`（日志）、`AutoStart.cs`（开机自启）、`FullscreenWatcher.cs`（检测前台全屏/最大化窗口） |
 | `src/ExamClock/Native/NativeMethods.cs` | Windows API 声明 |
 | `tests/ExamClock.Tests/` | C# 单元测试（目前 31 项） |
-| `tests/web/` | 时钟页面自动化测试 `clock.test.js`（目前 30 项）、`soak.js`（30 分钟连续运行 + CPU/内存记录）、`preview.js` |
+| `tests/web/` | 时钟页面自动化测试 `clock.test.js`（目前 31 项）、`soak.js`（30 分钟连续运行 + CPU/内存记录）、`preview.js` |
 | `dist/ExamClock.exe` | 打包好的 Windows 程序 |
 | `build.bat` | 在 Windows 上重新打包用 |
 | `README.md`、`TESTING.md` | 中文使用说明、测试记录和验收清单（**两份文档里同时有 Windows 和 Android 的内容，只能改 Windows 段落**） |
@@ -92,14 +92,26 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 - `tests/web/clock.test.js` 30 项；`tests/web/soak.js` 增加每分钟记录 CPU/内存；`tests/ExamClock.Tests/ModelTests.cs` 31 项。
 - `README.md`（颜色/字号/省资源/日志位置段落）、`TESTING.md`（A4b 实测记录；Windows 验收清单第 27～34 项）。
 
+### 2.2b 第 1 轮（2026-12-11）：进度线改成“彗星头 + 拖尾光晕”（只改时钟页，没碰设置窗口和 android）
+- **改动文件**：`Web/index.html`、`tests/web/clock.test.js`、`README.md`/`TESTING.md`（只改 Windows 段落，TESTING 新增 A4c 和验收项 35～37）、`docs/screenshots/round1/`（新截图）、`backup/2026-12-11-round1-before/`（开工前备份：Web、tests/web、README、TESTING）、`dist/ExamClock.exe`（重新编译）。
+- **结构**：`#bar` 里是 `#bar-rail`（`#bar-track` 轨道 + `#bar-fill` 渐变填充）、`#bar-pos`（头和光晕的载体）、`#bar-glow`（光晕）、`#bar-head`（白色圆头）和 `#bar-times`（两端时间）。进度只写一个 CSS 变量 `--p`（0～1，写在 `#bar` 上）：填充 `scaleX(var(--p))`，`#bar-pos` 的 `translateX(calc(var(--p)*100%))`（`#bar-pos` 与轨道等宽、初始 `left:-100%`，平移后右端正好是进度位置）。不改 width；每秒只有 1 处进度 DOM 写入。
+- **状态类**（在 `#bar` 上）：`pre` 开考前（只有灰轨道，头/光晕 opacity 0，`--p`=0）、`run`、`warn`（`--bar-c` 换成 `--warn`，用 `@property --bar-c` 做 400ms 颜色过渡）、`end`（头/光晕淡出 600ms，`--p`=1，保持强调色的完整一条线）。今天没有考试信息时整条仍隐藏。
+- **新变量**（中央变量块）：`--bar-glow`（深 0.6 / 浅 0.32）、`--bar-glow-length`（`clamp(100px, 0.7·--t, 150px)`）、`--bar-height`（`clamp(6px, 0.032·--t, 8px)`，取代原 `--line-height`）、`--bar-fill-lift`（填充末端提亮到白色的比例，深 78% / 浅 35%）、`--bar-head-ring`（浅色圆头的淡灰勾边）；`--track` 改为深色白 25%、浅色黑 12%。
+- **暂停**：`body.paused #bar *` 去掉过渡；没有做光晕呼吸（避免增加 CPU；以后如要加，只能用 `steps()` 并先测 CPU）。`fit()` 的 `heightShare` 为两端时间多留了一行（有考试：0.40→0.37，带后续场次 0.35→0.33）。
+- **结束状态的颜色**：考试结束后的线用强调色紫（不沿用琥珀色）——这是我的默认决定，用户未指定，可以改。
+- **测试**：页面测试 31 项通过（改了开考前/结束后的断言，新增 1 项进度线测试）；C# 31 项通过；exe 编译成功。
+- **空闲 CPU 实测（无显卡测试机，考试进行中、动态效果全开，90 秒×2 次交替）**：改前单核 21.3%/21.8%，改后 19.8%/19.5%——**没有增加**。绝对值仍高于 2% 目标（4.3 遗留决定未变，等 Windows 实测）。
+- **android**：开工前后 35 个文件 sha256 全部一致。
+- **当前 exe**：`dist/ExamClock.exe` 66,855,953 字节，SHA256 前 16 位 `36ef6d1d71b236f8`，已含新进度线。未发布 Release。
+
 ### 2.3 备份
 - `backup/2026-12-10-before-step1/`：第一步开始前的 Windows 版源代码（`src/ExamClock`、`tests`、`build.bat`、`README.md`、`TESTING.md`）、旧版 `ExamClock.exe`（66,844,505 字节）和 `如何恢复.txt`。
 - **旧 exe 不提交 Git**：`.gitignore` 里有 `backup/**/*.exe`。旧版 exe 也可从 Git 历史下载：`https://github.com/dengshopping/exam-clock/raw/d1e6bf8/dist/ExamClock.exe`
-- **以后每一轮开始前，都要在 `backup/` 下新建一个带日期和轮次的文件夹**（只备份源代码和测试；旧 exe 如果已有备份就不用重复）。第 1 轮还没开始，所以目前没有它的备份。
+- **以后每一轮开始前，都要在 `backup/` 下新建一个带日期和轮次的文件夹**（只备份源代码和测试；旧 exe 如果已有备份就不用重复）。第 1 轮的备份：`backup/2026-12-11-round1-before/`。第 2 轮开始前要新建 `backup/日期-round2-before/`。
 
 ### 2.4 当前 exe
 - 路径：`dist/ExamClock.exe`，66,854,547 字节，修改时间 2026-12-10 15:19 UTC，SHA256 前 16 位 `d5c14518a6ee4ca4`。
-- 对应阶段：**第一步优化后**（提交 213f81e）。**没有**光头光晕进度线，**没有**新设置窗口；设置窗口仍是旧的原生窗口。
+- 对应阶段：**第 1 轮之后**（见 2.2b）。**已有**光头光晕进度线；**没有**新设置窗口，设置窗口仍是旧的原生窗口。（本节下面的大小、SHA 是第一步时的旧值，最新值见 2.2b。）
 - 已推送到分支 `claude/windows-exam-clock-b4gvdz`。GitHub 上目前**没有任何 Release 和标签**。
 - 下载链接：`https://github.com/dengshopping/exam-clock/raw/claude/windows-exam-clock-b4gvdz/dist/ExamClock.exe`
 - 说明：`dist/ExamClock.exe` 本身一直在 Git 里（从最早的版本起就提交了，`.gitignore` 没有排除它）。若以后只想放在 Release、要从仓库里移除它，需要先问用户（旧下载链接会失效）。
@@ -268,7 +280,7 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 
 ## 4. 还没做的内容（按顺序）
 
-### 4.1 第 1 轮：时钟页面的进度线改成“光头 + 拖尾光晕”
+### 4.1 第 1 轮：时钟页面的进度线改成“光头 + 拖尾光晕”（**已完成，见 2.2b；以下是当时的需求，留作参考**）
 **范围**：只改 `Web/index.html`（以及必要的测试、文档）；不改设置窗口。
 
 **样式（已确认）**

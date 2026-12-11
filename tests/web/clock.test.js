@@ -35,7 +35,11 @@ const snap = (page) => page.evaluate(() => {
     state: document.documentElement.dataset.state,
     examHidden: hidden('exam'),
     subject: t('subject'), range: t('range'), label: t('label'), value: t('value'),
-    barHidden: hidden('bar'), bar: tf === 'none' ? 1 : parseFloat(tf.split('(')[1]),
+    barHidden: hidden('bar'), barCls: document.getElementById('bar').className,
+    headOp: parseFloat(getComputedStyle(document.getElementById('bar-head')).opacity),
+    glowOp: parseFloat(getComputedStyle(document.getElementById('bar-glow')).opacity),
+    barTimes: t('bar-s') + '|' + t('bar-e'),
+    bar: tf === 'none' ? 1 : parseFloat(tf.split('(')[1]),
     next: hidden('next') ? '' : t('next'),
     header: hidden('header') ? '' : t('header'),
     valueColor: getComputedStyle(document.getElementById('value')).color,
@@ -68,15 +72,16 @@ const twoExams = {
     let s = await snap(p);
     assert.equal(s.state, 'upcoming'); assert.equal(s.subject, '数学');
     assert.equal(s.label, '距开考'); assert.equal(s.value, '5分钟'); assert.equal(s.range, '10:00 – 10:20');
-    assert.equal(s.barHidden, true); assert.equal(s.header, '期末考试·第 3 考场');
+    assert.equal(s.barHidden, false); assert.equal(s.barCls, 'pre', '开考前：只显示灰色轨道'); assert.equal(s.headOp, 0); assert.equal(s.glowOp, 0); assert.equal(s.bar, 0); assert.equal(s.barTimes, '10:00|10:20'); assert.equal(s.header, '期末考试·第 3 考场');
 
     await runTo(p, `${D}T09:59:30`);
     s = await snap(p); assert.equal(s.value, '1分钟', '不足 1 分钟按 1 分钟显示');
 
     await runTo(p, `${D}T10:00:00`);
+    await p.waitForTimeout(800); // 头和光晕淡入约 600ms（真实时间）
     s = await snap(p);
     assert.equal(s.time, '10:00:00'); assert.equal(s.state, 'running');
-    assert.equal(s.label, '剩余时间'); assert.equal(s.value, '0:20:00'); assert.equal(s.barHidden, false);
+    assert.equal(s.label, '剩余时间'); assert.equal(s.value, '0:20:00'); assert.equal(s.barHidden, false); assert.equal(s.barCls, 'run'); assert.equal(s.headOp, 1); assert.ok(Math.abs(s.glowOp - 0.6) < 0.01, '光晕峰值 0.6');
     assert.ok(s.bar < 0.001);
 
     await runTo(p, `${D}T10:10:00`);
@@ -89,7 +94,7 @@ const twoExams = {
     await runTo(p, `${D}T10:15:00`);
     s = await snap(p);
     assert.equal(s.state, 'warning'); assert.equal(s.value, '0:05:00');
-    assert.notEqual(s.valueColor, normalColor); assert.equal(s.valueColor, 'rgb(227, 166, 75)', '琥珀色');
+    assert.notEqual(s.valueColor, normalColor); assert.equal(s.valueColor, 'rgb(227, 166, 75)', '琥珀色'); assert.equal(s.barCls, 'warn');
     assert.equal(s.chimes, 1, '进入提醒时只响一次');
 
     await runTo(p, `${D}T10:19:59`);
@@ -98,7 +103,7 @@ const twoExams = {
     await runTo(p, `${D}T10:20:00`);
     s = await snap(p);
     assert.equal(s.state, 'ended'); assert.equal(s.value, '考试结束'); assert.equal(s.subject, '数学');
-    assert.equal(s.next, '后续：英语 10:30–10:40'); assert.equal(s.barHidden, true);
+    assert.equal(s.next, '后续：英语 10:30–10:40'); assert.equal(s.barHidden, false); assert.equal(s.barCls, 'end'); assert.equal(s.bar, 1, '结束后是完整的一条线');
 
     await runTo(p, `${D}T10:29:59`);
     s = await snap(p); assert.equal(s.state, 'ended', 'nextLead=0：考试结束保持到下一场开始前');
@@ -281,6 +286,40 @@ const twoExams = {
       // 强调色只用于大号秒数和进度线：按 WCAG 大字号标准（≥ 3:1）
       assert.ok(res['--accent'] >= 3, theme + ' --accent 对比度 ' + res['--accent']);
     }
+  });
+
+  await test('进度线：头和光晕随进度平移（只改 transform）；最后 N 分钟整体换琥珀色；浅色光晕更弱；暂停时不做过渡', async (p) => {
+    await open(p, `${D}T10:10:00`, twoExams);
+    await p.waitForTimeout(800);
+    const geo = () => p.evaluate(() => {
+      const r = (id) => document.getElementById(id).getBoundingClientRect();
+      const track = r('bar-track'), head = r('bar-head');
+      return { x: (head.x + head.width / 2 - track.x) / track.width, h: track.height, headW: head.width,
+        glowH: r('bar-glow').height, glowW: r('bar-glow').width,
+        c: getComputedStyle(document.getElementById('bar')).getPropertyValue('--bar-c').trim(),
+        fillW: document.getElementById('bar-fill').style.width, tw: document.getElementById('bar-track').style.width,
+        glowOp: parseFloat(getComputedStyle(document.getElementById('bar-glow')).opacity),
+        vars: ['--bar-glow', '--bar-glow-length', '--bar-height'].map((v) => getComputedStyle(document.body).getPropertyValue(v).trim()) };
+    });
+    let g = await geo();
+    assert.ok(Math.abs(g.x - 0.5) < 0.005, '圆头在 50% 位置：' + g.x);
+    assert.ok(g.h >= 6 && g.h <= 8, '线高 6～8px：' + g.h);
+    assert.ok(g.glowH / g.h > 5.5 && g.glowH / g.h < 6.5, '光晕高度约 6 倍线高');
+    assert.ok(g.glowW >= 100 && g.glowW <= 150, '光晕长度 100～150px：' + g.glowW);
+    assert.equal(g.fillW, ''); assert.equal(g.tw, '', '不改 width');
+    assert.ok(g.vars.every(Boolean), '三个新变量都已定义');
+    const dark = g.glowOp;
+    await runTo(p, `${D}T10:15:00`);
+    await p.waitForTimeout(600); // 400ms 颜色过渡（真实时间）
+    g = await geo();
+    assert.ok(/#e3a64b|rgb\(227, 166, 75\)/i.test(g.c), '整体换成琥珀色：' + g.c);
+    await p.evaluate(() => window.examClock.applyConfig({ theme: 'light' }));
+    await p.waitForTimeout(100);
+    g = await geo();
+    assert.ok(g.glowOp < dark, '浅色主题光晕更弱：' + g.glowOp + ' < ' + dark);
+    await p.evaluate(() => window.examClock.setActive && window.examClock.setActive(false));
+    const tr = await p.evaluate(() => getComputedStyle(document.getElementById('bar-head')).transitionDuration);
+    assert.equal(tr, '0s', '暂停时没有过渡');
   });
 
   await test('倒计时：今天没有考试时显示“距 X 考试还有 N 天”，按日历天数算', async (p) => {
