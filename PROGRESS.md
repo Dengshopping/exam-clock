@@ -23,19 +23,23 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 | `src/ExamClock/Program.cs` | 入口：单实例、WebView2 运行库检测、全局异常捕获 |
 | `src/ExamClock/UI/ClockForm.cs` | 窗口模式的时钟窗口（无边框、拖动、缩放、全屏） |
 | `src/ExamClock/UI/ClockSurface.cs` | WebView2 封装（窗口模式和壁纸模式共用），含崩溃重建、`SetActive` 暂停通知 |
-| `src/ExamClock/UI/SettingsForm.cs` | **现在的设置窗口（原生 WinForms，灰白风格）**——第 2 轮要用网页重做 |
+| `src/ExamClock/Web/settings.html` | **新设置窗口的网页**（第 2 轮阶段 A）：布局、液态玻璃、自动保存；颜色变量由程序从 index.html 注入（见 2.2c） |
+| `src/ExamClock/UI/SettingsForm.cs` | **新设置窗口**：无边框窗口承载 `settings.html`（WebView2），拖动、不能最大化、不出屏幕、记住位置、DPI、关闭动画、消息收发 |
+| `src/ExamClock/UI/LegacySettingsForm.cs` | 旧的原生设置窗口（原 `SettingsForm.cs` 改名）。阶段 A 里**只**用来添加/修改/删除考试场次（标题“考场时钟 · 考试安排”），阶段 B 后去留待定（见 5.1 第 9 条） |
+| `src/ExamClock/Models/SettingsPatch.cs` | 设置窗口逐项保存：项目名 ↔ `AppSettings` 属性、范围校验（中文错误）、把当前设置转成网页用的状态 |
+| `src/ExamClock/Models/WebAssets.cs` | 从 index.html 取出两段主题变量，放进 settings.html 的占位符 |
 | `src/ExamClock/UI/Theme.cs` | 原生设置窗口/菜单的颜色；`ClockBackground()` 的背景色要和 index.html 的 `--bg` 一致 |
 | `src/ExamClock/Desktop/*.cs` | 动态壁纸：桌面层检测、挂载、Explorer 重启恢复、看门狗 |
 | `src/ExamClock/Models/` | `AppSettings.cs`（设置，含 `ToWebConfig`）、`ExamRules.cs`（考试校验：冲突、顺序、过期清理等，**校验规则继续用它**） |
 | `src/ExamClock/Services/` | `Log.cs`（日志）、`AutoStart.cs`（开机自启）、`FullscreenWatcher.cs`（检测前台全屏/最大化窗口） |
 | `src/ExamClock/Native/NativeMethods.cs` | Windows API 声明 |
-| `tests/ExamClock.Tests/` | C# 单元测试（目前 31 项） |
-| `tests/web/` | 时钟页面自动化测试 `clock.test.js`（目前 31 项）、`soak.js`（30 分钟连续运行 + CPU/内存记录）、`preview.js` |
+| `tests/ExamClock.Tests/` | C# 单元测试（目前 58 项，含设置窗口 27 项） |
+| `tests/web/` | 时钟页面自动化测试 `clock.test.js`（31 项）、设置窗口测试 `settings.test.js`（25 项，用 `settings-host.js` 模拟主程序）、`soak.js`（30 分钟连续运行 + CPU/内存记录）、`preview.js` |
 | `dist/ExamClock.exe` | 打包好的 Windows 程序 |
 | `build.bat` | 在 Windows 上重新打包用 |
 | `README.md`、`TESTING.md` | 中文使用说明、测试记录和验收清单（**两份文档里同时有 Windows 和 Android 的内容，只能改 Windows 段落**） |
 | `backup/` | 备份（见 2.2） |
-| `docs/screenshots/` | 截图；`step1/` 是第一步优化后的截图和 30 分钟连续运行日志 |
+| `docs/screenshots/` | 截图；`step1/` 是第一步优化后的截图和 30 分钟连续运行日志；`round1/` 进度线；`round2a/` 新设置窗口 |
 | `android/`、`dist/ExamClock-Android.apk` | **Android 版，禁止触碰** |
 
 ### 1.3 硬性规则
@@ -114,14 +118,47 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 - android：35 个文件 sha256 前后一致。
 - **当前 exe**：`dist/ExamClock.exe` 66,855,821 字节，SHA256 前 16 位 `2311471eaedb523d`（无圆头版）。
 
+### 2.2c 第 2 轮阶段 A（2026-12-11）：设置窗口重做成 WebView2 网页（布局 + 液态玻璃）
+**用户需求（原话要点）**：约 760×520 无边框，整个窗口是玻璃卡片；右上角只有一个玻璃风格圆形关闭按钮，Esc 也能关；顶部可拖动；不能最大化、不能拖出屏幕；左侧约 180px 导航，顶部是实时预览小时钟；5 个分类（考试、外观、提醒、壁纸、通用），归类严格按 3.5；每项“名称 + 灰色说明”，右侧开关或加减按钮；自动保存，右下角提示“已保存”，没有保存/取消按钮；深浅主题；Tab/回车可用；玻璃用现有 CSS 变量，边缘折射、3 团缓慢漂移色块、弹性打开/关闭动画；壁纸模式关折射；“玻璃质感”开关，不支持时自动退回普通半透明卡片；控件文字高对比。阶段 B（删除/撤销/批量清理/原地编辑）**还没做**，等用户确认 A。
+
+**改动文件**
+- 新增：`Web/settings.html`、`UI/SettingsForm.cs`（新的网页设置窗口）、`Models/SettingsPatch.cs`、`Models/WebAssets.cs`、`tests/web/settings-host.js`、`tests/web/settings.test.js`、`docs/screenshots/round2a/`（15 张）。
+- 改名：`UI/SettingsForm.cs` → `UI/LegacySettingsForm.cs`（类名 `LegacySettingsForm`，标题改为“考场时钟 · 考试安排”，其余代码没动）。
+- 修改：`AppController.cs`（打开新窗口、逐项保存 `ChangeSetting`、壁纸开关、旧考试窗口入口 `OpenLegacyExamEditor`、状态同步、暂停、显示器变化、退出时先关设置窗口）、`Models/AppSettings.cs`（新增 `GlassEffect`=true、`SettingsX/Y`）、`UI/ClockSurface.cs`（`ResetEnvironment()`，WebView2 浏览器进程崩溃后重建用）、`Native/NativeMethods.cs`（窗口消息常量、DWM 圆角）、`ExamClock.csproj`（嵌入 settings.html）、`tests/ExamClock.Tests/ModelTests.cs`（+27 项）、`README.md`/`TESTING.md`（只改 Windows 段落）、`dist/ExamClock.exe`。
+- **没改**：`Web/index.html`（时钟画面）、`Desktop/*`、`Services/*`、`Program.cs`、`UI/ClockForm.cs`、`UI/Theme.cs`、android 全部。
+
+**结构和做法**
+- 窗口：`FormBorderStyle.None`，大小 760×520 × DPI 缩放；页面就绪后才显示（不闪白）；按住顶部（标题、空白处）或预览区拖动（`ReleaseCapture` + `WM_NCLBUTTONDOWN`）；拖动时 `WM_MOVING` 限制在所有屏幕范围内，松手后移到最近显示器的工作区内并记住位置（`SettingsX/Y`）；屏蔽最大化和双击标题；系统阴影；Win11 上请求系统圆角（`DwmSetWindowAttribute`）；DPI 变化时重设大小；拔插显示器后移回屏幕内。置顶跟随时钟的“窗口置顶”（壁纸模式时不置顶）。
+- 关闭：关闭按钮 / Esc / Alt+F4 都先播 0.2 秒关闭动画、把正在输入的内容保存，再真正关闭；关闭时释放 WebView2，**所有动画和预览都停止**。
+- 通信（WebView2 `postMessage`）：页面 → 程序 `ready`、`set{key,value}`、`drag`、`closeReady`、`openFolder`、`editExams`、`log`；程序 → 页面 `init`、`state`、`saved{key,error}`、`active`、`page`、`close`。每改一项就发一次 `set`，程序用 `SettingsPatch.Apply` 校验（范围、类型，中文错误），通过就保存并立即推给时钟（和右键菜单走同一条路），失败就在该项下方显示原因。加减按钮连续点击时 350ms 后才保存；输入框停 0.8 秒、失去焦点或回车时保存。右键菜单等别处改了设置，设置窗口立即同步（还没发出去的修改以界面为准）。
+- 预览小时钟：同一个 `index.html` 用 iframe 缩小显示（0.325 倍），跟随主题、12/24 小时、显示秒；**预览自己的动态效果关掉**（省约 25% 单核，见下）。
+- 颜色：`--accent`、`--glass-*`、`--blob-blur` 等直接来自 index.html（程序在打开时把 index.html 开头两段变量放进 settings.html 的占位符，只有一处来源）；设置窗口自己的变量（色块颜色、分组底色、输入框底色等）在 settings.html 开头。
+- 玻璃层：背后 3 团色块（紫/蓝/青，径向渐变，周期 9/8/7 秒，`steps()` 每秒约 6 步）→ `#glass`（`backdrop-filter: blur(--glass-blur) saturate(--glass-saturate)`、`--glass-tint` 底色、左上角高光、极淡内阴影）→ `#rim`（1px 上亮下暗描边）→ 四条 14px 宽的边缘折射带（SVG `feTurbulence + feDisplacementMap`，幅度 5，越往里越淡，中间完全清晰）。打开：弹性缩放 + 模糊淡入 0.56 秒；关闭反向 0.2 秒。
+- 性能开关：`body.no-glass`（玻璃质感关 / 不支持 backdrop-filter → 普通卡片，色块隐藏）、`body.no-refract`（壁纸模式 / 帧率过低 / 玻璃关）、`body.paused`（程序通知不可见或被全屏程序挡住 → 所有动画、折射、预览都停）。折射动画由 JS 每帧改噪声频率，**上限 15fps**（要求 ≤ 30fps，见下）；连续 3 秒平均帧率 < 12 自动关折射并写日志。
+- **考试分类（阶段 A 的临时做法）**：顶部“考试信息”分组（考试名称、考场号，全局）、“显示考试信息”开关、考试卡片列表（只显示科目、起止时间、状态标签；按日期切换；进行中高亮、已结束变暗）。**添加、修改、删除考试暂时打开旧的原生窗口**（`LegacySettingsForm`，模态，保存后新窗口立即刷新），阶段 B 改为卡片上直接编辑。
+
+**我自己做的默认决定（用户没指定，可以改）**
+1. 折射帧率取 **15fps**（要求是“≤ 30fps”）：无显卡测试机上 30fps 时设置窗口约多占 80% 单核，15fps 约 51%，看不出区别。
+2. 预览小时钟不开动态效果（冒号呼吸、背景漂移）：省约 25% 单核；主题、制式、秒仍实时跟随。
+3. 为了文字对比度 ≥ 4.5:1，设置窗口新增 4 个变量：`--text-ctl`（控件文字，深 `#E0E2E7` / 浅 `#3A3D44`）、`--text-desc`（说明文字，深 白 70% / 浅 黑 62%）、`--accent-text`（紫色文字，深 `#C4A8FF` / 浅 `#6A3CEB`）、`--accent-fill`（紫底白字，两种主题都是 `#7C4DFF`）。**偏离 3.4 的一处**：3.4 写“主按钮用 `--accent` 实色”，但深色主题的 `--accent` `#9D6BFF` 上白字只有 3.5:1，所以紫底白字（选中的分段按钮、“进行中”标签、主按钮）改用 `#7C4DFF`（4.8:1）；开关打开时的颜色仍是 `--accent`。
+4. 色块不用 `filter: blur`，直接画成柔和的径向渐变（视觉上等于模糊 `--blob-blur`），省 CPU。
+5. Tab 在窗口内循环，焦点不会跑出窗口。
+
+**测试（这台 Linux 服务器，Chromium 无头、无显卡）**
+- C# 单元测试 58 项通过（新增 27 项：每个设置项都有归属、项目名对应真实属性、范围/类型校验和中文错误、校验失败不改设置、`GlassEffect` 默认开且旧设置文件能读、从真实 index.html 取主题变量）。
+- 设置页面测试 `settings.test.js` 25 项通过：分类和设置项归属与 3.5 一致；760×520 下各分类不溢出、不重叠；开关/加减/分段/输入框自动保存和“已保存”；错误提示；别处改设置后同步；关闭按钮/Esc/程序要求关闭都先播动画、先保存；拖动区域；Tab 循环和焦点描边、方向键；切换动画；变量来自 index.html；折射只在四周窄带且 ≤ 15fps；玻璃质感开关；壁纸模式关折射；不支持毛玻璃时退回；帧率过低自动降级；暂停；色块参数；打开动画；预览跟随；考试列表；显示器选择、文件夹按钮；**对比度**（深浅两色 × 5 个分类，按实际渲染的背景像素 + CSS 文字颜色计算，每块取最差 5% 的像素，全部 ≥ 4.5:1）；异常数据不报错。
+- 时钟页面测试 `clock.test.js` 31 项通过（index.html 本轮没改）。exe 编译 0 警告 0 错误。
+- **CPU 对比**（时钟页 1280×720 考试进行中 + 设置窗口 760×520，浏览器全部进程，20 秒，占单核百分比；无显卡，数值偏高）：只有时钟 11.4%；+设置窗口（玻璃开）62.8%；+设置窗口（玻璃关）11.6%；+设置窗口（壁纸模式，无折射）28.7%；+设置窗口（被挡住暂停）11.5%；设置窗口打开后再关闭 10.8%。即：设置窗口玻璃开时多占约 51% 单核，关掉玻璃几乎为 0，**关闭后完全回到原值**。调整前（折射 30fps、预览带动画）是 94.7%。各部分代价：折射动画 30fps 约 +60、15fps 约 +33、静止折射约 +3；预览动画约 +25；色块漂移约 +13。
+- android：35 个文件 sha256 前后一致，`git diff` 为空。
+
 ### 2.3 备份
 - `backup/2026-12-10-before-step1/`：第一步开始前的 Windows 版源代码（`src/ExamClock`、`tests`、`build.bat`、`README.md`、`TESTING.md`）、旧版 `ExamClock.exe`（66,844,505 字节）和 `如何恢复.txt`。
 - **旧 exe 不提交 Git**：`.gitignore` 里有 `backup/**/*.exe`。旧版 exe 也可从 Git 历史下载：`https://github.com/dengshopping/exam-clock/raw/d1e6bf8/dist/ExamClock.exe`
-- **以后每一轮开始前，都要在 `backup/` 下新建一个带日期和轮次的文件夹**（只备份源代码和测试；旧 exe 如果已有备份就不用重复）。第 1 轮的备份：`backup/2026-12-11-round1-before/`。第 2 轮开始前要新建 `backup/日期-round2-before/`。
+- **以后每一轮开始前，都要在 `backup/` 下新建一个带日期和轮次的文件夹**（只备份源代码和测试；旧 exe 如果已有备份就不用重复）。第 1 轮的备份：`backup/2026-12-11-round1-before/`。第 2 轮的备份：`backup/2026-12-11-round2-before/`（`src/ExamClock`（不含 bin/obj）、`tests/web`、`tests/ExamClock.Tests`、README、TESTING、build.bat）。阶段 B 开始前再建 `backup/日期-round2b-before/`。
 
 ### 2.4 当前 exe
-- 路径：`dist/ExamClock.exe`，66,854,547 字节，修改时间 2026-12-10 15:19 UTC，SHA256 前 16 位 `d5c14518a6ee4ca4`。
-- 对应阶段：**第 1 轮之后**（见 2.2b）。**已有**光头光晕进度线；**没有**新设置窗口，设置窗口仍是旧的原生窗口。（本节下面的大小、SHA 是第一步时的旧值，最新值见 2.2b。）
+- 路径：`dist/ExamClock.exe`，**66,883,421 字节**，SHA256 前 16 位 **`0e9bfc19a11f024b`**（2026-12-11 编译）。
+- 对应阶段：**第 2 轮阶段 A 之后**（见 2.2c）。有新的网页设置窗口（液态玻璃）；添加/修改考试仍暂时用旧的原生“考试安排”窗口；**没有**阶段 B 的删除/撤销/原地编辑。
 - 已推送到分支 `claude/windows-exam-clock-b4gvdz`。GitHub 上目前**没有任何 Release 和标签**。
 - 下载链接：`https://github.com/dengshopping/exam-clock/raw/claude/windows-exam-clock-b4gvdz/dist/ExamClock.exe`
 - 说明：`dist/ExamClock.exe` 本身一直在 Git 里（从最早的版本起就提交了，`.gitignore` 没有排除它）。若以后只想放在 Release、要从仓库里移除它，需要先问用户（旧下载链接会失效）。
@@ -138,7 +175,8 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 **只是模拟的 / 没法测的**
 - CPU 数字：测试机**没有显卡**，浏览器用 CPU 软件模拟显卡画动画，数字比有显卡的 Windows 电脑偏高，偏高多少无法确定。
 - 暂停/恢复、改系统时间后校准：在浏览器里用模拟时钟和模拟消息测的，不是真实的睡眠唤醒。
-- **完全没测过**：WinForms 界面（设置窗口等）实际长什么样、托盘、右键菜单、壁纸挂载、全屏程序检测、拔插显示器、DPI 变化、睡眠唤醒、开机自启、WebView2 崩溃重建、缺少运行库时的提示。
+- **完全没测过**：WinForms 界面实际长什么样、托盘、右键菜单、壁纸挂载、全屏程序检测、拔插显示器、DPI 变化、睡眠唤醒、开机自启、WebView2 崩溃重建、缺少运行库时的提示。
+- 第 2 轮阶段 A：设置**网页**在 Chromium 里真实运行和截图（与 WebView2 同内核），但**承载它的 Windows 窗口没有运行过**：无边框窗口的显示、拖动、不出屏幕、不能最大化、系统阴影和 Win11 圆角、DPI、关闭动画衔接、WebView2 消息通道（测试里是模拟的）、旧考试窗口的打开和刷新、真实显卡下的 CPU 都要在 Windows 上验收（见 5.3）。
 
 ---
 
@@ -328,7 +366,7 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 7. **不要发布 Release**。
 
 ### 4.2 第 2 轮：设置窗口重做（分两个阶段）
-**阶段 A：布局和液态玻璃**
+**阶段 A：布局和液态玻璃**（**已完成，见 2.2c；等用户确认后再做阶段 B**）
 - 新建 `Web/settings.html`（+ 必要的资源嵌入，`ExamClock.csproj` 里加 `EmbeddedResource`）；`UI/SettingsForm.cs` 改成承载网页的无边框窗口（`FormBorderStyle.None`，自绘拖动区域，限制最大化，限制不出屏幕，DPI/拔插后修正位置，记住位置）。
 - 网页和 C# 之间用 WebView2 的 `postMessage` 通信；校验仍调用 `ExamRules`；设置保存仍走 `AppSettings` / `SettingsStore`。
 - 左侧导航 + 实时预览时钟 + 右侧内容区（见 3.5；3.5～3.7 已全部确认，直接按此实现，不用再问）；考试分类顶部有“考试信息”分组卡片（考试名称、考场号，全局，方案甲）。
@@ -337,7 +375,7 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 - 实时预览时钟：可以复用 `index.html`（内嵌 iframe 或第二个 WebView2）——**不要**复制一份新的样式；注意预览会增加 CPU，窗口关闭时必须停掉。
 - 备份：开工前备份到 `backup/`。
 
-**阶段 B：删除、撤销、批量清理、编辑**
+**阶段 B：删除、撤销、批量清理、编辑**（**还没做**。用户在第 2 轮需求里给的要点：每张卡片有垃圾桶图标（悬停变红）、展开后有“删除”按钮、Delete 键；不弹确认框，底部出现“已删除「数学」 撤销”6 秒，6 秒后才真正删除；删除进行中的考试先问“这场考试正在进行，确定删除吗？”；“更多”菜单：删除已结束的考试 / 清空今天所有考试（确认里写数量，同样 6 秒可撤销）；修改立即生效、时钟同步；卡片原地编辑，校验用 C# 的 `ExamRules`；考试信息（名称、考场号）在顶部全局分组，卡片只显示科目和时间。做完后去掉 `editExams` → 旧窗口的临时入口）
 - 考试卡片：状态标签、进行中高亮和进度线、点击原地展开编辑（见 3.6）。
 - 删除：垃圾桶图标；删除后 6 秒内可撤销；删除进行中的考试要先确认；批量清理“删除已结束”“清空今天”；删除后时钟页面立即联动（即时推送配置，而不是等“保存”）（见 3.7）。
 - 校验提示就地显示在对应输入框旁。
@@ -363,7 +401,9 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 6. 内存 30 分钟没有看到持续增长，但不足以排除缓慢泄漏；建议在 Windows 上挂几小时观察。
 7. 秒数滚动用 `ra/rb` 两个类交替重播动画，依赖浏览器的“动画名变化即重播”行为；系统开启“减少动画”（`prefers-reduced-motion`）时不滚动。
 8. 浅色主题紫色对比度 4.41:1（用户指定 `#7C4DFF`），只用于大号秒数和细线，按大字号标准（3:1）算通过。
-9. 设置窗口第 1 阶段重做后，旧的原生控件代码（`SettingsForm.cs`、`Theme.cs` 里的 `FlatButton` 等）怎么处理（删除 / 保留作后备）要和用户确认。
+9. 旧的原生设置窗口已改名为 `LegacySettingsForm.cs`，阶段 A 里只用来编辑考试场次。阶段 B 做完卡片编辑后，它（以及 `FlatButton`、`TabButton`、`Theme.cs` 里只有它用的部分）是删除还是保留作后备，**要和用户确认**（我的推荐：删除，减少维护；Git 历史里随时能找回）。
+11. 设置窗口在无显卡的测试机上玻璃开时多占约 51% 单核（见 2.2c）。真实显卡下应低很多，但没测过；如果 Windows 上也偏高，可选：A. 折射改成静止不动（约 +3%）；B. “玻璃质感”默认关；C. 保持现状（只在设置窗口打开时才有，关闭后归零）。
+12. 设置窗口里修改“动态壁纸模式”会立即进入/退出壁纸模式；进入失败时开关自动弹回并在日志里写原因（没在 Windows 上测过）。
 10. 仓库里 `dist/ExamClock.exe` 是 64MB 的二进制，每次提交都会让仓库变大；已被 GitHub 警告超过 50MB 推荐上限。
 
 ### 5.2 经验教训（避免再次踩坑）
@@ -386,6 +426,23 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 - 33 程序旁边出现 `logs\log.txt`（放在 Program Files 里则在 `%LocalAppData%\ExamClock\`）。
 - 34 任务管理器里看 `ExamClock.exe` 和 `msedgewebview2.exe` 的 CPU 合计，目标 < 2%；超过就右键关“动态效果”再看，并把截图发给开发者。
 - 另外：右键菜单“动态效果”勾选能否生效；第一次运行的“Windows 已保护你的电脑”提示。
+
+**第 2 轮阶段 A（`TESTING.md` 第 38～52 项）**
+- 38 打开：右键 →“设置…”/“设置考试…”，托盘菜单同样；窗口约 760×520，无标题栏，没有白屏闪烁，有弹性放大动画；Win11 圆角、有阴影。
+- 39 关闭：右上角圆形按钮、Esc、Alt+F4 都有缩小淡出动画；再次打开回到上次位置。
+- 40 拖动：按住顶部标题栏区域或左上角预览拖动；拖不到屏幕外；双击顶部不会最大化；Win+↑ 不会最大化。
+- 41 多屏/DPI：拖到副屏后拔掉副屏 → 窗口回到主屏；缩放 100%↔150% → 大小随之变化，不模糊、不出屏幕。
+- 42 自动保存：改任意一项，右下角出现“已保存”，时钟立即变化；关闭再打开设置仍在；`settings.json` 里有 `GlassEffect`。
+- 43 输入框：考试名称/考场号输入后回车或停一下自动保存；输入超过 50 字被拦住。
+- 44 键盘：只用 Tab/Shift+Tab、方向键、回车、空格能操作所有项；焦点有紫色描边。
+- 45 主题：外观里切浅色，设置窗口和时钟同时变；预览小时钟跟着变；12 小时制、显示秒同理。
+- 46 考试列表：卡片显示状态；点卡片或“添加考试”打开旧的“考试安排”窗口，保存后卡片立即更新。
+- 47 玻璃质感：关掉后变成普通卡片（无色块、无边缘扭曲）；再打开恢复。
+- 48 壁纸：设置里打开“动态壁纸模式”→ 进入壁纸；边缘不再有扭曲效果；选择显示器后时钟移到那块屏；关掉开关回到窗口模式。
+- 49 通用：开机自启开关；“打开设置文件夹”“打开日志文件夹”两个按钮能打开对应文件夹；版本号正确。
+- 50 遮挡：打开设置窗口后打开全屏视频盖住它 → 日志里有暂停；切回继续动画。
+- 51 CPU：设置窗口打开时（玻璃开 / 关）和关闭后，任务管理器里 ExamClock.exe + msedgewebview2.exe 的 CPU；关闭后应回到只有时钟时的数值。
+- 52 对比度：深色、浅色下所有文字都看得清（包括色块飘到文字后面时）。
 
 **更早的清单**：`TESTING.md` 的 1～26（窗口、拖动、全屏、壁纸模式、托盘、开机自启、改系统时间、考试设置、后续场次、自动删除、倒计时提示等）也都没在真 Windows 上测过。
 

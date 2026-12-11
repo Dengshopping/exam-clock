@@ -31,6 +31,15 @@ internal static class NativeMethods
     public const int WM_DISPLAYCHANGE = 0x007E;
     public const int WM_TIMECHANGE = 0x001E;
     public const int WM_SETTINGCHANGE = 0x001A;
+    public const int WM_SYSCOMMAND = 0x0112;
+    public const int WM_MOVING = 0x0216;
+    public const int WM_EXITSIZEMOVE = 0x0232;
+    public const int SC_MAXIMIZE = 0xF030;
+    /// <summary>窗口类样式：系统画的窗口阴影（无边框窗口也有）</summary>
+    public const int CS_DROPSHADOW = 0x00020000;
+    /// <summary>Windows 11：窗口圆角偏好（2 = 圆角）</summary>
+    public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    public const int DWMWCP_ROUND = 2;
     public const int MA_NOACTIVATE = 3;
     public const int PBT_POWERSETTINGCHANGE = 0x8013;
     public const int PBT_APMSUSPEND = 0x0004;
@@ -157,6 +166,10 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool ReleaseCapture();
+
+    /// <summary>设置窗口外观属性（Windows 11 圆角等）；旧系统上返回错误码，不影响运行</summary>
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern uint RegisterWindowMessage(string message);

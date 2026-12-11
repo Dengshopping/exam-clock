@@ -174,3 +174,122 @@ public class SettingsStoreTests
         Directory.Delete(dir, true);
     }
 }
+
+/// <summary>第 2 轮：设置窗口（网页）逐项修改、完整性、主题变量共用</summary>
+public class SettingsWindowTests
+{
+    private static System.Text.Json.JsonElement J(string json) => System.Text.Json.JsonDocument.Parse(json).RootElement.Clone();
+
+    private static string RepoFile(string relative)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, relative))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        return File.ReadAllText(Path.Combine(dir!.FullName, relative));
+    }
+
+    [Fact] public void Every_setting_is_in_settings_window_or_explicitly_excluded() =>
+        Assert.Empty(SettingsPatch.UncoveredProperties());
+
+    [Fact] public void Every_key_maps_to_a_real_property()
+    {
+        foreach (var k in SettingsPatch.Keys)
+            Assert.NotNull(typeof(AppSettings).GetProperty(SettingsPatch.PropertyOf(k)));
+    }
+
+    [Fact] public void State_contains_every_key_and_exams()
+    {
+        var st = SettingsPatch.ToState(new AppSettings());
+        foreach (var k in SettingsPatch.Keys) Assert.True(st.ContainsKey(k), k);
+        Assert.True(st.ContainsKey("exams"));
+    }
+
+    [Fact] public void Settings_page_has_a_control_for_every_key()
+    {
+        string html = RepoFile(Path.Combine("src", "ExamClock", "Web", "settings.html"));
+        foreach (var k in SettingsPatch.Keys)
+            Assert.True(html.Contains($"key: \"{k}\"") || html.Contains($"set(\"{k}\""), "settings.html 缺少设置项 " + k); // 普通行或自定义块（显示器选择）
+    }
+
+    [Fact] public void Glass_effect_defaults_on_and_old_files_still_load()
+    {
+        Assert.True(new AppSettings().GlassEffect);
+        var old = System.Text.Json.JsonSerializer.Deserialize<AppSettings>("{\"Theme\":\"light\"}", SettingsStore.JsonOptions)!;
+        Assert.True(old.GlassEffect);
+        Assert.Null(old.SettingsX);
+    }
+
+    [Theory]
+    [InlineData("theme", "\"light\"")]
+    [InlineData("hour12", "true")]
+    [InlineData("glassEffect", "false")]
+    [InlineData("fontScale", "1.15")]
+    [InlineData("opacity", "0.3")]
+    [InlineData("warnMinutes", "0")]
+    [InlineData("nextLeadMinutes", "600")]
+    [InlineData("examTitle", "\"  期末考试  \"")]
+    [InlineData("roomNo", "\"\"")]
+    [InlineData("wallpaperMonitor", "\"\\\\\\\\.\\\\DISPLAY2\"")]
+    public void Valid_changes_are_applied(string key, string json)
+    {
+        var s = new AppSettings();
+        Assert.Null(SettingsPatch.Apply(s, key, J(json)));
+    }
+
+    [Fact] public void Applied_values_land_in_the_right_fields()
+    {
+        var s = new AppSettings();
+        SettingsPatch.Apply(s, "theme", J("\"light\""));
+        SettingsPatch.Apply(s, "fontScale", J("1.15"));
+        SettingsPatch.Apply(s, "examTitle", J("\"  期末考试  \""));
+        SettingsPatch.Apply(s, "warnMinutes", J("10"));
+        SettingsPatch.Apply(s, "glassEffect", J("false"));
+        Assert.Equal("light", s.Theme);
+        Assert.Equal(1.15, s.FontScale, 3);
+        Assert.Equal("期末考试", s.ExamTitle);
+        Assert.Equal(10, s.WarnMinutes);
+        Assert.False(s.GlassEffect);
+    }
+
+    [Theory]
+    [InlineData("theme", "\"blue\"", "主题")]
+    [InlineData("fontScale", "2", "70%")]
+    [InlineData("opacity", "0.1", "30%")]
+    [InlineData("warnMinutes", "121", "0 ～ 120")]
+    [InlineData("warnMinutes", "2.5", "整数")]
+    [InlineData("hour12", "\"yes\"", "开")]
+    [InlineData("fontScale", "\"big\"", "数字")]
+    [InlineData("nosuch", "1", "未知")]
+    public void Invalid_changes_are_rejected_with_chinese_reason(string key, string json, string expect)
+    {
+        var s = new AppSettings();
+        var before = System.Text.Json.JsonSerializer.Serialize(s);
+        var err = SettingsPatch.Apply(s, key, J(json));
+        Assert.NotNull(err);
+        Assert.Contains(expect, err);
+        Assert.Equal(before, System.Text.Json.JsonSerializer.Serialize(s)); // 失败时设置不变
+    }
+
+    [Fact] public void Too_long_title_rejected() =>
+        Assert.Contains("50", SettingsPatch.Apply(new AppSettings(), "examTitle", J("\"" + new string('考', 51) + "\"")));
+
+    [Fact] public void Theme_vars_are_taken_from_the_clock_page()
+    {
+        string index = RepoFile(Path.Combine("src", "ExamClock", "Web", "index.html"));
+        string settings = RepoFile(Path.Combine("src", "ExamClock", "Web", "settings.html"));
+        var vars = WebAssets.ExtractThemeVars(index);
+        Assert.NotNull(vars);
+        Assert.StartsWith(":root, body.theme-dark {", vars);
+        Assert.Contains("body.theme-light {", vars);
+        Assert.Contains("--glass-blur", vars);
+        Assert.Contains("--blob-blur", vars);
+        Assert.EndsWith("}", vars!.TrimEnd());
+        Assert.Contains(WebAssets.ThemePlaceholder, settings);
+        string built = WebAssets.BuildSettingsHtml(settings, index);
+        Assert.DoesNotContain(WebAssets.ThemePlaceholder, built);
+        Assert.Contains(vars, built);
+    }
+
+    [Fact] public void Missing_theme_vars_fall_back_without_error() =>
+        Assert.Equal("<x>" + WebAssets.ThemePlaceholder, WebAssets.BuildSettingsHtml("<x>" + WebAssets.ThemePlaceholder, "<html></html>"));
+}

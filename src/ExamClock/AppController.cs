@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Text.Json;
 using ExamClock.Desktop;
 using ExamClock.Models;
 using ExamClock.Native;
@@ -31,6 +32,7 @@ internal sealed class AppController : ApplicationContext
     private int _lastTz;
     private DateTime _lastDay = DateTime.Today;
     private SettingsForm? _settingsDialog;
+    private bool _legacyOpen;
     private bool _switching;
 
     public AppController(string[] args)
@@ -109,6 +111,7 @@ internal sealed class AppController : ApplicationContext
             Settings.AutoStart = AutoStart.IsEnabled();
         }
         SaveNow();
+        _settingsDialog?.PushState(); // 右键菜单等处的修改，同步到打开着的设置窗口
     }
 
     public void OnFullscreenChanged(bool on)
@@ -198,6 +201,7 @@ internal sealed class AppController : ApplicationContext
                 // 壁纸挂载成功后再隐藏窗口，避免中间出现空白
                 if (_clock.Visible) _clock.Hide();
                 Log.Info("已进入动态壁纸模式");
+                _settingsDialog?.PushState();
             }
             else if (error == null) Log.Info("进入壁纸模式的过程被取消");
             else OnWallpaperFailed(error, userInitiated);
@@ -212,6 +216,7 @@ internal sealed class AppController : ApplicationContext
         Settings.WallpaperMode = false;
         SaveNow();
         ShowClockWindow();
+        _settingsDialog?.PushState();
         string msg = "无法进入动态桌面壁纸模式，已自动切回普通窗口模式。\n\n原因：" + reason +
                      "\n\n可能是当前 Windows 版本的桌面结构不受支持，或资源管理器（Explorer）未正常运行。详细信息已记录在日志中。";
         if (userInitiated)
@@ -227,6 +232,7 @@ internal sealed class AppController : ApplicationContext
         SaveNow();
         if (showWindow) ShowClockWindow();
         Log.Info("已退出动态壁纸模式");
+        _settingsDialog?.PushState();
     }
 
     // =====================================================================
@@ -319,6 +325,12 @@ internal sealed class AppController : ApplicationContext
             s.Visible = sys;
             s.SetActive(sys && !covered);
         }
+        if (_settingsDialog is { IsDisposed: false, IsHandleCreated: true } sd)
+        {
+            // 设置窗口：屏幕关闭/睡眠，或所在屏幕被全屏程序挡住时，暂停折射、色块和预览时钟
+            bool covered = fs is { } b && !sd.ContainsFocus && Screen.FromHandle(sd.Handle).Bounds == b;
+            sd.SetActive(sys && !covered);
+        }
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
@@ -330,6 +342,8 @@ internal sealed class AppController : ApplicationContext
             _clock.Bounds = s.Bounds;
         }
         else EnsureClockOnScreen();
+        _settingsDialog?.EnsureOnScreen();
+        _settingsDialog?.PushState(); // 显示器列表可能变了
         _fullscreen.Check();
     }
 
@@ -354,33 +368,98 @@ internal sealed class AppController : ApplicationContext
     }
 
     // =====================================================================
-    // 设置窗口
+    // 设置窗口（网页版，非模态：打开时时钟照常运行；每改一项立即生效并保存）
     // =====================================================================
     public void OpenSettings(bool examPage)
     {
-        if (_settingsDialog != null)
+        string page = examPage ? "exam" : "appearance";
+        if (_settingsDialog is { IsDisposed: false } open)
         {
-            _settingsDialog.Activate();
+            open.SelectPage(page);
+            open.BringUp();
             return;
         }
         if (_clock.IsFullscreen) _clock.SetFullscreen(false);
         Settings.AutoStart = AutoStart.IsEnabled();
-        using var dlg = new SettingsForm(Settings, examPage);
+        var dlg = new SettingsForm(this, page);
         _settingsDialog = dlg;
+        dlg.FormClosed += (_, _) =>
+        {
+            if (ReferenceEquals(_settingsDialog, dlg)) _settingsDialog = null;
+            ScheduleSave();
+            Log.Info("设置窗口已关闭");
+        };
+        Log.Info("打开设置窗口");
+        dlg.Open();
+    }
+
+    public bool WallpaperActive => _wallpaper.Active;
+    public string SettingsFilePath => _store.FilePath;
+
+    /// <summary>时钟窗口所在的屏幕（壁纸模式下是壁纸所在屏幕），设置窗口默认在这里居中</summary>
+    public Screen ClockScreen() =>
+        _wallpaper.Active ? WallpaperScreen() : _clock.IsHandleCreated && _clock.Visible ? Screen.FromHandle(_clock.Handle) : Screen.PrimaryScreen!;
+
+    /// <summary>设置窗口改了一项：检查、写入、立即生效并保存。返回 null 表示成功，否则是中文原因。</summary>
+    public string? ChangeSetting(string key, JsonElement value)
+    {
+        string oldMonitor = Settings.WallpaperMonitor;
+        var err = SettingsPatch.Apply(Settings, key, value);
+        if (err != null)
+        {
+            Log.Warn($"设置项 {key} 没有保存：{err}");
+            return err;
+        }
+        ApplySettings();
+        if (key == "autoStart" && Settings.AutoStart != (value.ValueKind == JsonValueKind.True))
+            return "开机自启没有设置成功（可能被安全软件拦截），详细信息见日志。";
+        if (key == "wallpaperMonitor" && _wallpaper.Active && oldMonitor != Settings.WallpaperMonitor) _wallpaper.OnDisplayChanged();
+        return null;
+    }
+
+    /// <summary>设置窗口里的“动态壁纸模式”开关。返回 null 表示成功</summary>
+    public async Task<string?> SetWallpaperModeAsync(bool on)
+    {
+        if (on && !_wallpaper.Active) await EnterWallpaperAsync(userInitiated: true);
+        else if (!on && _wallpaper.Active) ExitWallpaper();
+        if (_wallpaper.Active == on) return null;
+        return on ? "没能进入动态壁纸模式，已保持窗口模式（原因见日志）。" : "没能退出动态壁纸模式。";
+    }
+
+    public void RememberSettingsPosition(Point p)
+    {
+        Settings.SettingsX = p.X;
+        Settings.SettingsY = p.Y;
+        ScheduleSave();
+    }
+
+    /// <summary>
+    /// 阶段 A 的过渡做法：考试场次的添加/修改/删除暂时用旧版窗口的“考试安排”页
+    /// （阶段 B 改为在设置窗口的卡片上直接编辑后去掉）。
+    /// </summary>
+    public void OpenLegacyExamEditor(IWin32Window owner)
+    {
+        if (_legacyOpen) return;
+        _legacyOpen = true;
         try
         {
-            if (dlg.ShowDialog() == DialogResult.OK)
-            {
-                string oldMonitor = Settings.WallpaperMonitor;
-                var r = dlg.Result;
-                // 保留设置窗口里没有的字段（窗口位置、当前模式等）
-                r.WallpaperMode = Settings.WallpaperMode;
-                Settings = r;
-                ApplySettings();
-                if (_wallpaper.Active && oldMonitor != Settings.WallpaperMonitor) _wallpaper.OnDisplayChanged();
-            }
+            Settings.AutoStart = AutoStart.IsEnabled();
+            using var dlg = new LegacySettingsForm(Settings, examPage: true);
+            if (dlg.ShowDialog(owner) != DialogResult.OK) return;
+            string oldMonitor = Settings.WallpaperMonitor;
+            var r = dlg.Result;
+            // 保留旧窗口里没有的字段（当前模式、设置窗口位置、玻璃质感、时钟窗口位置）
+            r.WallpaperMode = Settings.WallpaperMode;
+            r.SettingsX = Settings.SettingsX; r.SettingsY = Settings.SettingsY;
+            r.GlassEffect = Settings.GlassEffect;
+            r.WindowX = Settings.WindowX; r.WindowY = Settings.WindowY;
+            r.WindowWidth = Settings.WindowWidth; r.WindowHeight = Settings.WindowHeight;
+            r.Fullscreen = Settings.Fullscreen; r.FullscreenMonitor = Settings.FullscreenMonitor;
+            Settings = r;
+            ApplySettings();
+            if (_wallpaper.Active && oldMonitor != Settings.WallpaperMonitor) _wallpaper.OnDisplayChanged();
         }
-        finally { _settingsDialog = null; }
+        finally { _legacyOpen = false; }
     }
 
     // =====================================================================
@@ -547,6 +626,7 @@ internal sealed class AppController : ApplicationContext
         if (IsExiting) return;
         IsExiting = true;
         Log.Info("退出程序");
+        try { _settingsDialog?.CloseNow(); } catch { }
         // 先保存（保留“是否壁纸模式”，下次启动恢复），再卸载壁纸让桌面恢复原样
         SaveNow();
         _wallpaper.Dispose();

@@ -44,6 +44,8 @@
   <ItemGroup>
     <!-- 时钟网页和图标嵌入 exe，运行时不依赖外部文件 -->
     <EmbeddedResource Include="Web\index.html" LogicalName="ExamClock.Web.index.html" />
+    <!-- 设置窗口（液态玻璃网页） -->
+    <EmbeddedResource Include="Web\settings.html" LogicalName="ExamClock.Web.settings.html" />
     <EmbeddedResource Include="Assets\app.ico" LogicalName="ExamClock.Assets.app.ico" />
   </ItemGroup>
 

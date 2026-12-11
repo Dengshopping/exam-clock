@@ -48,6 +48,9 @@ internal sealed class ClockSurface : IDisposable
         return _envTask;
     }
 
+    /// <summary>浏览器进程退出后丢弃旧环境，下次重新创建（设置窗口也会调用）</summary>
+    public static void ResetEnvironment() => _envTask = null;
+
     /// <summary>读取嵌入在 exe 里的 index.html</summary>
     public static string LoadHtml()
     {

@@ -63,6 +63,13 @@ public sealed class AppSettings
     public bool Effects { get; set; } = true;
     /// <summary>自动删除日期早于今天的考试场次（默认关闭）</summary>
     public bool AutoDeleteExpired { get; set; } = false;
+
+    // ---------- 设置窗口 ----------
+    /// <summary>设置窗口的“玻璃质感”（边缘折射、漂移色块、毛玻璃）。关闭后是普通半透明卡片，最省资源</summary>
+    public bool GlassEffect { get; set; } = true;
+    /// <summary>设置窗口上次的位置（左上角，屏幕像素），为空表示居中</summary>
+    public int? SettingsX { get; set; }
+    public int? SettingsY { get; set; }
     public List<ExamSession> Exams { get; set; } = new();
 
     public AppSettings Clone()
