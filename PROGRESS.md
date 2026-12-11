@@ -94,7 +94,7 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 
 ### 2.2b 第 1 轮（2026-12-11）：进度线改成“彗星头 + 拖尾光晕”（只改时钟页，没碰设置窗口和 android）
 - **改动文件**：`Web/index.html`、`tests/web/clock.test.js`、`README.md`/`TESTING.md`（只改 Windows 段落，TESTING 新增 A4c 和验收项 35～37）、`docs/screenshots/round1/`（新截图）、`backup/2026-12-11-round1-before/`（开工前备份：Web、tests/web、README、TESTING）、`dist/ExamClock.exe`（重新编译）。
-- **结构**：`#bar` 里是 `#bar-rail`（`#bar-track` 轨道 + `#bar-fill` 渐变填充）、`#bar-pos`（头和光晕的载体）、`#bar-glow`（光晕）、`#bar-head`（白色圆头）和 `#bar-times`（两端时间）。进度只写一个 CSS 变量 `--p`（0～1，写在 `#bar` 上）：填充 `scaleX(var(--p))`，`#bar-pos` 的 `translateX(calc(var(--p)*100%))`（`#bar-pos` 与轨道等宽、初始 `left:-100%`，平移后右端正好是进度位置）。不改 width；每秒只有 1 处进度 DOM 写入。
+- **结构**：`#bar` 里是 `#bar-rail`（`#bar-track` 轨道 + `#bar-fill` 渐变填充）、`#bar-pos`（光晕的载体）、`#bar-glow`（光晕）、~~`#bar-head`（白色圆头，已在补充中删除）~~ 和 `#bar-times`（两端时间）。进度只写一个 CSS 变量 `--p`（0～1，写在 `#bar` 上）：填充 `scaleX(var(--p))`，`#bar-pos` 的 `translateX(calc(var(--p)*100%))`（`#bar-pos` 与轨道等宽、初始 `left:-100%`，平移后右端正好是进度位置）。不改 width；每秒只有 1 处进度 DOM 写入。
 - **状态类**（在 `#bar` 上）：`pre` 开考前（只有灰轨道，头/光晕 opacity 0，`--p`=0）、`run`、`warn`（`--bar-c` 换成 `--warn`，用 `@property --bar-c` 做 400ms 颜色过渡）、`end`（头/光晕淡出 600ms，`--p`=1，保持强调色的完整一条线）。今天没有考试信息时整条仍隐藏。
 - **新变量**（中央变量块）：`--bar-glow`（深 0.6 / 浅 0.32）、`--bar-glow-length`（`clamp(100px, 0.7·--t, 150px)`）、`--bar-height`（`clamp(6px, 0.032·--t, 8px)`，取代原 `--line-height`）、`--bar-fill-lift`（填充末端提亮到白色的比例，深 78% / 浅 35%）、`--bar-head-ring`（浅色圆头的淡灰勾边）；`--track` 改为深色白 25%、浅色黑 12%。
 - **暂停**：`body.paused #bar *` 去掉过渡；没有做光晕呼吸（避免增加 CPU；以后如要加，只能用 `steps()` 并先测 CPU）。`fit()` 的 `heightShare` 为两端时间多留了一行（有考试：0.40→0.37，带后续场次 0.35→0.33）。
@@ -102,7 +102,17 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 - **测试**：页面测试 31 项通过（改了开考前/结束后的断言，新增 1 项进度线测试）；C# 31 项通过；exe 编译成功。
 - **空闲 CPU 实测（无显卡测试机，考试进行中、动态效果全开，90 秒×2 次交替）**：改前单核 21.3%/21.8%，改后 19.8%/19.5%——**没有增加**。绝对值仍高于 2% 目标（4.3 遗留决定未变，等 Windows 实测）。
 - **android**：开工前后 35 个文件 sha256 全部一致。
-- **当前 exe**：`dist/ExamClock.exe` 66,855,953 字节，SHA256 前 16 位 `36ef6d1d71b236f8`，已含新进度线。未发布 Release。
+- **当前 exe**：见下面“第 1 轮补充”。未发布 Release。
+
+**第 1 轮补充（2026-12-11，用户要求）：去掉白色圆头**
+- 删除 `#bar-head` 元素和 `--bar-head-ring` 变量；渐变填充、紫色拖尾光晕、琥珀色状态、结束淡出都保留。
+- 填充 `#bar-fill` 不再用 `scaleX`，改成与轨道等宽、初始 `left:-100%`，`translateX(calc(var(--p)*100%))` 平移（和 `#bar-pos` 一样），这样末端不会被拉伸：右端 `border-radius: 0 999px 999px 0` 圆角，最末端 `--bar-tip`（新变量，12px）从 `--bar-fill-lift` 提亮色渐变到纯白 `#fff`。左端由轨道的 `overflow:hidden` + 圆角裁剪。
+- 光晕长度不变；渐变停止点更集中在末端（40% 在 22%、10% 在 55%，原来 45% 在 35%）；`--bar-glow` 深色 0.6→0.72、浅色 0.32→0.38。
+- `#bar-pos` 现在只承载光晕。测试：`snap()` 的 `bar` 改为按填充右端位置计算；进度线测试改为检查“没有圆头”“填充末端在 50%”“右端圆角”；页面测试 31 项全部通过。
+- 截图：`docs/screenshots/round1/bar2-*.png`（60%、最后 15 分钟，深/浅）。
+- 浅色主题下末端那段纯白在 `#F5F5F3` 背景上较淡（用户指定纯白），位置主要靠光晕和紫色填充辨认；如需更醒目可调低 `--bar-fill-lift` 或改浅色的 `--bar-tip` 颜色。
+- android：35 个文件 sha256 前后一致。
+- **当前 exe**：`dist/ExamClock.exe` 66,855,821 字节，SHA256 前 16 位 `2311471eaedb523d`（无圆头版）。
 
 ### 2.3 备份
 - `backup/2026-12-10-before-step1/`：第一步开始前的 Windows 版源代码（`src/ExamClock`、`tests`、`build.bat`、`README.md`、`TESTING.md`）、旧版 `ExamClock.exe`（66,844,505 字节）和 `如何恢复.txt`。

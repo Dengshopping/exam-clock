@@ -23,11 +23,11 @@
   --bg-drift-2: rgba(30, 70, 110, 0.08);  /* 背景漂移渐变：偏蓝的暗色（极淡） */
   --warn: #E3A64B;              /* 最后几分钟的提醒色（琥珀色） */
   --track: rgba(255,255,255,0.25); /* 进度线轨道（白色约 25% 透明度） */
-  --bar-glow: 0.6;              /* 进度线头部拖尾光晕的峰值不透明度（浅色主题会调低） */
+  --bar-glow: 0.72;              /* 进度线头部拖尾光晕的峰值不透明度（浅色主题会调低） */
   --bar-glow-length: clamp(100px, calc(var(--t) * 0.7), 150px); /* 拖尾光晕长度（约 100～150px） */
   --bar-height: clamp(6px, calc(var(--t) * 0.032), 8px);        /* 进度线粗细（6～8px），光晕高度是它的 6 倍 */
   --bar-fill-lift: 78%;         /* 进度线末端提亮到接近白色的程度（浅色主题调低，避免白线消失在白底上） */
-  --bar-head-ring: transparent; /* 白色圆头的外圈（浅色主题用淡灰勾边，避免白在白上看不见） */
+  --bar-tip: 12px;              /* 进度线最末端渐变到纯白的长度 */
 
   --glass-radius: 18px;         /* 卡片圆角 */
   --glass-blur: 24px;           /* 模糊强度 */
@@ -56,8 +56,7 @@ body.theme-light {
   --warn: #9A5C0A;               /* 浅色背景：琥珀色加深，对比度 ≥ 4.5 */
   --track: rgba(0,0,0,0.12);
   --bar-fill-lift: 35%;
-  --bar-glow: 0.32;             /* 浅色背景：光晕减弱，避免显脏 */
-  --bar-head-ring: rgba(0,0,0,0.18);
+  --bar-glow: 0.38;             /* 浅色背景：光晕减弱，避免显脏 */
 
   --glass-tint: 0.55;           /* 浅色背景上玻璃要更白一些才看得出来 */
   --glass-border: 0.9;
@@ -217,7 +216,7 @@ body.no-effects #time .colon, body.no-effects #ss .d, body.no-effects #ssold .d 
 /* ---- 剩余时间进度线：时间正下方，“彗星头 + 拖尾光晕” ----
    进度只用 transform 驱动（--p 是 0～1 的进度，页面每秒只改这一个值）；
    光晕是独立元素，只有 transform / opacity 在变，不改 width。
-   状态类（在 #bar 上）：pre 开考前（只有灰色轨道）、run 进行中、warn 最后 N 分钟（整体变琥珀色，约 400ms 过渡）、end 已结束（头和光晕淡出，剩一条完整静态线） */
+   状态类（在 #bar 上）：pre 开考前（只有灰色轨道）、run 进行中、warn 最后 N 分钟（整体变琥珀色，约 400ms 过渡）、end 已结束（光晕淡出，剩一条完整静态线） */
 @property --bar-c { syntax: "<color>"; inherits: true; initial-value: #9D6BFF; }
 #bar {
   --p: 0;
@@ -233,38 +232,29 @@ body.no-effects #time .colon, body.no-effects #ss .d, body.no-effects #ssold .d 
   position: relative; height: var(--bar-height);
   background: var(--track); border-radius: 999px; overflow: hidden;
 }
-#bar-fill {
-  position: absolute; inset: 0;
-  background: linear-gradient(90deg, var(--bar-c) 0%, color-mix(in srgb, var(--bar-c), #fff var(--bar-fill-lift)) 100%);
-  transform-origin: left center;
-  transform: scaleX(var(--p));
+#bar-fill {                     /* 与轨道等宽、初始在轨道左侧外；平移 p×100% 后右端就是进度位置；右端是圆角，最末端 --bar-tip 渐变到纯白 */
+  position: absolute; left: -100%; top: 0; width: 100%; height: 100%;
+  background: linear-gradient(90deg, var(--bar-c) 0%,
+    color-mix(in srgb, var(--bar-c), #fff var(--bar-fill-lift)) calc(100% - var(--bar-tip)), #fff 100%);
+  border-radius: 0 999px 999px 0;
+  transform: translateX(calc(var(--p) * 100%));
 }
-#bar-pos {                      /* 与轨道等宽、初始在轨道左侧外；平移 p×100% 后右端正好是进度位置，头和光晕挂在右端 */
+#bar-pos {                      /* 光晕的载体：与轨道等宽、初始在轨道左侧外；平移 p×100% 后右端正好是进度位置 */
   position: absolute; left: -100%; top: 0; width: 100%; height: var(--bar-height);
   transform: translateX(calc(var(--p) * 100%));
   pointer-events: none;
 }
-#bar-head, #bar-glow {
-  position: absolute; right: 0; top: 50%;
-  opacity: 1; transition: opacity 600ms ease;
-}
-#bar-head {                     /* 白色圆头，直径略大于线高，带淡淡的白色光晕 */
-  width: calc(var(--bar-height) * 1.7); height: calc(var(--bar-height) * 1.7);
-  border-radius: 50%; background: #fff;
-  transform: translate(50%, -50%);
-  box-shadow: 0 0 calc(var(--bar-height) * 1.6) calc(var(--bar-height) * 0.3) rgba(255,255,255,0.35), 0 0 0 1px var(--bar-head-ring);
-}
-#bar-glow {                     /* 彗星拖尾：在头部最亮，向左、向上下逐渐消散 */
+#bar-glow {                     /* 彗星拖尾：在末端最亮，向左、向上下逐渐消散 */
+  position: absolute; top: 50%; transition: opacity 600ms ease;
   width: var(--bar-glow-length); height: calc(var(--bar-height) * 6);
-  right: calc(var(--bar-glow-length) * -0.08);  /* 光晕中心正好落在圆头上，右侧只露出一点点渐隐的尾巴 */
+  right: calc(var(--bar-glow-length) * -0.08);  /* 光晕中心正好落在进度末端，右侧只露出一点点渐隐的尾巴 */
   transform: translate(0, -50%);
   opacity: var(--bar-glow);
   -webkit-mask-image: linear-gradient(90deg, #000 90%, transparent 100%);  /* 头部前方不留硬边 */
           mask-image: linear-gradient(90deg, #000 90%, transparent 100%);
   background: radial-gradient(ellipse calc(var(--bar-glow-length) * 0.92) 50% at 92% 50%,
-    var(--bar-c) 0%, color-mix(in srgb, var(--bar-c) 45%, transparent) 35%, transparent 100%);
+    var(--bar-c) 0%, color-mix(in srgb, var(--bar-c) 40%, transparent) 22%, color-mix(in srgb, var(--bar-c) 10%, transparent) 55%, transparent 100%);
 }
-#bar.pre #bar-head, #bar.end #bar-head { opacity: 0; }
 #bar.pre #bar-glow, #bar.end #bar-glow { opacity: 0; }
 #bar-times {
   display: flex; justify-content: space-between;
@@ -373,7 +363,7 @@ body.no-effects #bar, body.no-effects #bar * { transition-duration: 0ms !importa
   <div id="clock">
     <div id="time" class="num"><span id="ampm" hidden></span><span id="hh">00</span><span class="colon">:</span><span id="mm">00</span><span id="secwrap"><span class="colon">:</span><span id="ss" class="sec"><span class="d">0</span><span class="d">0</span></span><span id="ssold" aria-hidden="true"><span class="d">0</span><span class="d">0</span></span></span></div>
     <div id="bar" hidden>
-      <div id="bar-rail"><div id="bar-track"><div id="bar-fill"></div></div><div id="bar-pos"><div id="bar-glow"></div><div id="bar-head"></div></div></div>
+      <div id="bar-rail"><div id="bar-track"><div id="bar-fill"></div></div><div id="bar-pos"><div id="bar-glow"></div></div></div>
       <div id="bar-times" class="num"><span id="bar-s"></span><span id="bar-e"></span></div>
     </div>
     <div id="date"></div>
