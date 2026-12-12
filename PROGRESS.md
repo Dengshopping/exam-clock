@@ -44,7 +44,7 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 
 ### 1.3 硬性规则
 - **只改 Windows 版**。`android/` 目录下的任何文件、`dist/ExamClock-Android.apk` 一律不改、不删、不移动，也不要把这次的样式/变量/功能同步过去。
-- **暂时不发布 GitHub Release**。等用户在 Windows 上测试完再说（见 4.4）。
+- **GitHub Release v1.0.0**：2026-12-12 用户要求发布，按 4.4 流程先建草稿，等用户回复“确认发布”后再公开。
 - 已有功能一个都不能丢：考试科目与起止时间显示、动态壁纸模式、时间与真实时间同步、考试进行中的各种状态。
 
 ### 1.4 构建环境（Linux 服务器上交叉编译）
@@ -184,7 +184,8 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 - **以后每一轮开始前，都要在 `backup/` 下新建一个带日期和轮次的文件夹**（只备份源代码和测试；旧 exe 如果已有备份就不用重复）。第 1 轮的备份：`backup/2026-12-11-round1-before/`。第 2 轮的备份：`backup/2026-12-11-round2-before/`（`src/ExamClock`（不含 bin/obj）、`tests/web`、`tests/ExamClock.Tests`、README、TESTING、build.bat）。阶段 B 的备份：`backup/2026-12-12-round2b-before/`（同样内容，另含当时的 PROGRESS.md）。
 
 ### 2.4 当前 exe
-- 路径：`dist/ExamClock.exe`，**66,886,001 字节**，SHA256 前 16 位 **`7d1f36a4b9ea16f3`**（2026-12-12 编译）。
+- 路径：`dist/ExamClock.exe`，**66,886,000 字节**，SHA256 **`611a8be1b878bb2863be0c470f5bfac89871949f54db04f82ff2ccdf89aee39e`**（2026-12-12 发布前从提交 9de53c1 的源码干净重新编译；连续三次编译结果完全相同）。
+- 发布前核对：之前提交的 exe（66,886,001 字节，SHA256 前 16 位 `7d1f36a4b9ea16f3`）与当前源码重新编译的结果差 1 字节，无法证明是同一份构建，所以按用户要求重新构建并替换。旧 exe 备份在 `backup/2026-12-12-release-before/ExamClock.exe`（不提交 Git）。
 - 对应阶段：**第 2 轮阶段 B 之后**（见 2.2d）。网页设置窗口（液态玻璃）+ 考试卡片原地编辑、删除、撤销、批量清理；旧的原生“考试安排”窗口已删除。
 - 已推送到分支 `claude/windows-exam-clock-b4gvdz`。GitHub 上目前**没有任何 Release 和标签**。
 - 下载链接：`https://github.com/dengshopping/exam-clock/raw/claude/windows-exam-clock-b4gvdz/dist/ExamClock.exe`
@@ -390,7 +391,7 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 4. 编译出 exe，告诉用户位置，列出改了什么、没改什么；
 5. 对比备份，确认 android 相关文件没有任何改动（做法：开工前对 `git ls-files android` 和 apk 记录 sha256，结束后 `sha256sum -c`）；
 6. “真实测过的”和“只是模拟的”分开写，并给一份在 Windows 上手动验收的清单；
-7. **不要发布 Release**。
+7. **Release 只在用户明确要求时发布**，并且先建草稿、等用户回复“确认发布”再公开（见 4.4）。
 
 ### 4.2 第 2 轮：设置窗口重做（分两个阶段）
 **阶段 A：布局和液态玻璃**（**已完成，用户 2026-12-12 验收通过，见 2.2c**）
@@ -412,8 +413,9 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 ### 4.3 遗留决定：空闲 CPU 未达标
 第一步优化后，在测试机上（无显卡）动画全开约占整机 5%（单核约 20%），**没有**达到“< 2%”。待用户在 Windows 上用任务管理器实测（验收清单第 34 项）后决定：A. 保持默认开（推荐先试）；B. 默认关闭“动态效果”；C. 去掉冒号呼吸。第 1 轮的光晕要小心不要再增加 CPU。
 
-### 4.4 发布 Release（暂不做）
-用户曾要求发布 v1.0.0（标题“桌面时钟 v1.0.0”，只上传 `ExamClock.exe`，中文说明）。我已经列出了说明草稿和三个提醒，**用户随后明确说“暂时不要发布 Release”**。等用户在 Windows 上测完、明确说可以发布后再做；发布前仍需：把标题、说明、文件发给用户确认；`gh release create` 被禁用，要用 REST 接口（先建草稿 → 上传 → 核对大小 → 再公开）；先问清是否把 exe 从仓库里移除。
+### 4.4 发布 Release v1.0.0（进行中）
+2026-12-12 用户要求发布：标签 `v1.0.0`，标题“桌面时钟 v1.0.0”，只上传 `ExamClock.exe`（不传 apk），中文说明、不含个人信息。仓库里的 exe 保留，不改 `.gitignore`。
+流程（`gh release create` 被禁用，用 REST 接口）：核对/重新构建 exe → 建草稿 → 上传附件并核对大小 → 把草稿信息发给用户 → **等用户回复“确认发布”** → 把草稿改为正式发布。
 
 ---
 
@@ -500,6 +502,6 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 4. **一轮一个会话**，每轮（设置窗口则每个阶段）做完等用户确认再继续；不要自行开始下一轮。
 5. 只改 Windows 版；`README.md`、`TESTING.md` 只改 Windows 段落（Android 部分在 `TESTING.md` 的“# Android 版测试记录”之后、`README.md` 里的 Android 提示，别碰）。
 6. 用户不会写代码：所有修改、编译、测试都自己完成；说明用中文、简洁、不堆术语；每次要用户做决定时，给出推荐方案和理由。
-7. 暂时不发布 Release；不主动创建 PR；提交信息用中文，结尾带 `Co-Authored-By` 和 `Claude-Session` 两行（按当时系统提示里的写法）；开发分支是 `claude/windows-exam-clock-b4gvdz`，不要推到别的分支。
+7. Release 只在用户明确要求时发布，先建草稿、等用户确认再公开；不主动创建 PR；提交信息用中文，结尾带 `Co-Authored-By` 和 `Claude-Session` 两行（按当时系统提示里的写法）；开发分支是 `claude/windows-exam-clock-b4gvdz`，不要推到别的分支。
 8. 不要把用户的个人信息写进公开内容（Release 说明、提交信息、文档）。
 9. **3.5、3.6、3.7 三节已全部确认，新会话直接按此执行，不用再问。** 只有遇到这三节没有覆盖、且会明显影响结果的设计问题，才先问用户，不要自己编。
