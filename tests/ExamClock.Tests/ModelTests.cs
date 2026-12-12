@@ -293,3 +293,139 @@ public class SettingsWindowTests
     [Fact] public void Missing_theme_vars_fall_back_without_error() =>
         Assert.Equal("<x>" + WebAssets.ThemePlaceholder, WebAssets.BuildSettingsHtml("<x>" + WebAssets.ThemePlaceholder, "<html></html>"));
 }
+
+/// <summary>第 2 轮阶段 B：设置窗口里考试卡片的添加、修改、删除、撤销（Models/ExamEditor.cs）</summary>
+public class ExamEditorTests
+{
+    private static System.Text.Json.JsonElement J(string json) => System.Text.Json.JsonDocument.Parse(json).RootElement.Clone();
+    private static ExamSession E(string date, string subj, string s, string e) => new() { Date = date, Subject = subj, Start = s, End = e };
+    private const string D = "2026-12-11";
+    private static List<ExamSession> Day() => new() { E(D, "语文", "08:30", "11:00"), E(D, "数学", "14:30", "16:30"), E(D, "英语", "17:00", "18:00") };
+    private static string Subjects(List<ExamSession> l) => string.Join(",", l.Select(x => x.Subject));
+
+    [Theory]
+    [InlineData("9:00", "09:00")] [InlineData("900", "09:00")] [InlineData("0930", "09:30")] [InlineData("1430", "14:30")]
+    [InlineData("9：05", "09:05")] [InlineData("14.30", "14:30")] [InlineData("8", "08:00")] [InlineData(" 23:59 ", "23:59")]
+    [InlineData("24:00", "24:00")] [InlineData("12:60", "12:60")] [InlineData("abc", "abc")] [InlineData("", "")]
+    public void Time_is_normalized(string input, string expected) => Assert.Equal(expected, ExamEditor.NormalizeTime(input));
+
+    [Fact] public void Add_validates_normalizes_and_keeps_order()
+    {
+        var l = Day();
+        var r = ExamEditor.Add(l, E(D, " 物理 ", "1130", "1300"));
+        Assert.Null(r.Error);
+        Assert.True(r.Changed);
+        Assert.Equal("物理|11:30|13:00", $"{r.Exam!.Subject}|{r.Exam.Start}|{r.Exam.End}");
+        Assert.Equal("语文,物理,数学,英语", Subjects(l)); // 按时间排在正确位置
+    }
+
+    [Theory]
+    [InlineData("", "09:00", "10:00", "subject", "请选择或输入考试科目。")]
+    [InlineData("物理", "9:7", "10:00", "time", "开始时间格式不正确")]
+    [InlineData("物理", "12:00", "11:00", "time", "早于开始时间")]
+    [InlineData("物理", "12:00", "12:00", "time", "不能相同")]
+    [InlineData("物理", "12:00", "12:03", "time", "不能少于 5 分钟")]
+    [InlineData("物理", "10:00", "12:00", "time", "与已有的“语文 08:30–11:00”时间重叠")]
+    public void Add_rejects_with_chinese_reason_and_field(string subj, string s, string e, string field, string part)
+    {
+        var l = Day();
+        var r = ExamEditor.Add(l, E(D, subj, s, e));
+        Assert.Contains(part, r.Error);
+        Assert.DoesNotContain("\n", r.Error);
+        Assert.Equal(field, r.Field);
+        Assert.False(r.Changed);
+        Assert.Equal(3, l.Count);
+    }
+
+    [Fact] public void Back_to_back_exams_are_allowed() => Assert.Null(ExamEditor.Add(Day(), E(D, "物理", "11:00", "14:30")).Error);
+
+    [Fact] public void Update_ignores_itself_when_checking_overlap()
+    {
+        var l = Day();
+        var r = ExamEditor.Update(l, E(D, "数学", "14:30", "16:30"), E(D, "数学", "14:00", "16:45"));
+        Assert.Null(r.Error);
+        Assert.Equal("14:00", l[1].Start);
+        Assert.Equal("16:45", l[1].End);
+    }
+
+    [Fact] public void Update_moves_card_when_time_changes_and_reports_conflicts()
+    {
+        var l = Day();
+        Assert.Null(ExamEditor.Update(l, E(D, "语文", "08:30", "11:00"), E(D, "语文", "18:00", "19:00")).Error);
+        Assert.Equal("数学,英语,语文", Subjects(l));
+        var bad = ExamEditor.Update(l, E(D, "语文", "18:00", "19:00"), E(D, "语文", "17:30", "19:00"));
+        Assert.Contains("英语 17:00–18:00", bad.Error);
+        Assert.Equal("time", bad.Field);
+        Assert.Equal("18:00", l[2].Start); // 没改
+    }
+
+    [Fact] public void Update_of_missing_exam_and_unchanged_exam()
+    {
+        var l = Day();
+        var r = ExamEditor.Update(l, E(D, "化学", "08:00", "09:00"), E(D, "化学", "08:00", "09:30"));
+        Assert.Contains("找不到", r.Error);
+        var same = ExamEditor.Update(l, E(D, "数学", "14:30", "16:30"), E(D, "数学", "1430", "16:30"));
+        Assert.Null(same.Error);
+        Assert.False(same.Changed); // 只是写法不同，不算修改
+    }
+
+    [Fact] public void Delete_then_restore_puts_exams_back_in_place()
+    {
+        var l = Day();
+        var r = ExamEditor.Delete(l, new[] { E(D, "数学", "14:30", "16:30"), E(D, "不存在", "01:00", "02:00") });
+        Assert.Equal(1, r.Count);
+        Assert.Equal("语文,英语", Subjects(l));
+        var back = ExamEditor.Restore(l, r.Removed);
+        Assert.Null(back.Error);
+        Assert.Equal(1, back.Count);
+        Assert.Equal("语文,数学,英语", Subjects(l));
+        Assert.Equal(0, ExamEditor.Restore(l, r.Removed).Count); // 已经在了：不会重复
+    }
+
+    [Fact] public void Batch_delete_and_restore_of_a_whole_day()
+    {
+        var l = Day();
+        l.Add(E("2026-12-12", "物理", "09:00", "10:30"));
+        var r = ExamEditor.Delete(l, Day());
+        Assert.Equal(3, r.Count);
+        Assert.Equal("物理", Subjects(l));
+        Assert.Equal(3, ExamEditor.Restore(l, r.Removed).Count);
+        Assert.Equal("语文,数学,英语,物理", Subjects(l));
+    }
+
+    [Fact] public void Restore_skips_exams_that_now_overlap()
+    {
+        var l = Day();
+        var r = ExamEditor.Delete(l, new[] { E(D, "数学", "14:30", "16:30") });
+        Assert.Null(ExamEditor.Add(l, E(D, "物理", "14:00", "15:00")).Error);
+        var back = ExamEditor.Restore(l, r.Removed);
+        Assert.Equal(0, back.Count);
+        Assert.Contains("没能恢复", back.Error);
+        Assert.Contains("物理 14:00–15:00", back.Error);
+    }
+
+    [Fact] public void Apply_reads_page_messages()
+    {
+        var l = Day();
+        Assert.Null(ExamEditor.Apply(l, J("""{"type":"exam","op":"add","exam":{"date":"2026-12-12","subject":"化学","start":"900","end":"1000"}}""")).Error);
+        Assert.Equal("09:00", l[3].Start);
+        Assert.Null(ExamEditor.Apply(l, J("""{"op":"update","orig":{"date":"2026-12-12","subject":"化学","start":"09:00","end":"10:00"},"exam":{"date":"2026-12-12","subject":"生物","start":"09:00","end":"10:00"}}""")).Error);
+        Assert.Equal("生物", l[3].Subject);
+        var del = ExamEditor.Apply(l, J("""{"op":"delete","exams":[{"date":"2026-12-11","subject":"语文","start":"08:30","end":"11:00"}]}"""));
+        Assert.Equal(1, del.Count);
+        Assert.Equal(1, ExamEditor.Apply(l, J("""{"op":"restore","exams":[{"date":"2026-12-11","subject":"语文","start":"08:30","end":"11:00"}]}""")).Count);
+        Assert.Contains("未知", ExamEditor.Apply(l, J("""{"op":"x"}""")).Error);
+        Assert.Contains("请选择", ExamEditor.Apply(l, J("""{"op":"add","exam":{"date":5}}""")).Error); // 类型不对也不崩
+    }
+
+    [Fact] public void Settings_page_uses_same_subject_list_and_no_legacy_editor()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "src", "ExamClock", "Web", "settings.html"))) dir = dir.Parent;
+        string root = dir!.FullName;
+        string html = File.ReadAllText(Path.Combine(root, "src", "ExamClock", "Web", "settings.html"));
+        Assert.Contains("const SUBJECTS = [" + string.Join(", ", ExamRules.Subjects.Select(x => "\"" + x + "\"")) + "]", html);
+        Assert.DoesNotContain("editExams", html);
+        Assert.False(File.Exists(Path.Combine(root, "src", "ExamClock", "UI", "LegacySettingsForm.cs")));
+    }
+}

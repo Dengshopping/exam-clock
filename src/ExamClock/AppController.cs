@@ -32,7 +32,6 @@ internal sealed class AppController : ApplicationContext
     private int _lastTz;
     private DateTime _lastDay = DateTime.Today;
     private SettingsForm? _settingsDialog;
-    private bool _legacyOpen;
     private bool _switching;
 
     public AppController(string[] args)
@@ -434,33 +433,21 @@ internal sealed class AppController : ApplicationContext
     }
 
     /// <summary>
-    /// 阶段 A 的过渡做法：考试场次的添加/修改/删除暂时用旧版窗口的“考试安排”页
-    /// （阶段 B 改为在设置窗口的卡片上直接编辑后去掉）。
+    /// 设置窗口里的考试卡片操作（添加、修改、删除、撤销删除）。只改列表、不保存，
+    /// 调用方先把结果发回网页，再调用 <see cref="CommitExamChange"/> 保存并推给时钟（这样网页先知道结果、再收到新列表）。
     /// </summary>
-    public void OpenLegacyExamEditor(IWin32Window owner)
+    public ExamEditor.Result ExamOp(JsonElement msg)
     {
-        if (_legacyOpen) return;
-        _legacyOpen = true;
-        try
-        {
-            Settings.AutoStart = AutoStart.IsEnabled();
-            using var dlg = new LegacySettingsForm(Settings, examPage: true);
-            if (dlg.ShowDialog(owner) != DialogResult.OK) return;
-            string oldMonitor = Settings.WallpaperMonitor;
-            var r = dlg.Result;
-            // 保留旧窗口里没有的字段（当前模式、设置窗口位置、玻璃质感、时钟窗口位置）
-            r.WallpaperMode = Settings.WallpaperMode;
-            r.SettingsX = Settings.SettingsX; r.SettingsY = Settings.SettingsY;
-            r.GlassEffect = Settings.GlassEffect;
-            r.WindowX = Settings.WindowX; r.WindowY = Settings.WindowY;
-            r.WindowWidth = Settings.WindowWidth; r.WindowHeight = Settings.WindowHeight;
-            r.Fullscreen = Settings.Fullscreen; r.FullscreenMonitor = Settings.FullscreenMonitor;
-            Settings = r;
-            ApplySettings();
-            if (_wallpaper.Active && oldMonitor != Settings.WallpaperMonitor) _wallpaper.OnDisplayChanged();
-        }
-        finally { _legacyOpen = false; }
+        var r = ExamEditor.Apply(Settings.Exams, msg);
+        string op = msg.TryGetProperty("op", out var o) ? o.GetString() ?? "" : "";
+        if (r.Error != null) Log.Warn($"考试{OpName(op)}没有完成：{r.Error}");
+        else if (r.Changed) Log.Info($"考试{OpName(op)}：" + (r.Exam != null ? ExamRules.Describe(r.Exam) : r.Count + " 场"));
+        return r;
     }
+    private static string OpName(string op) => op switch { "add" => "添加", "update" => "修改", "delete" => "删除", "restore" => "撤销删除", _ => op };
+
+    /// <summary>考试列表改动后：保存到文件、立即推给时钟和壁纸、同步设置窗口</summary>
+    public void CommitExamChange() => ApplySettings();
 
     // =====================================================================
     // 菜单（托盘图标和时钟右键共用同一个菜单）

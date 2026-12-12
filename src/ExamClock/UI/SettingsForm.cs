@@ -288,9 +288,21 @@ internal sealed class SettingsForm : Form
                 case "openFolder":
                     OpenFolder(m.TryGetProperty("which", out var w) ? w.GetString() : null);
                     break;
-                case "editExams":
-                    BeginInvoke(new Action(() => _app.OpenLegacyExamEditor(this)));
+                case "exam":
+                {
+                    var r = _app.ExamOp(m);
+                    Post(new
+                    {
+                        type = "examResult",
+                        id = m.TryGetProperty("id", out var idv) && idv.TryGetInt32(out int id) ? id : 0,
+                        op = m.TryGetProperty("op", out var opv) ? opv.GetString() : null,
+                        error = r.Error, field = r.Field, count = r.Count,
+                        exam = r.Exam == null ? null : ExamEditor.ToJson(r.Exam),
+                        removed = r.Removed.Select(ExamEditor.ToJson).ToList(),
+                    });
+                    if (r.Changed) _app.CommitExamChange(); // 先回结果，再推新列表
                     break;
+                }
                 case "log":
                     if (m.TryGetProperty("text", out var lt)) Log.Info("设置窗口：" + lt.GetString());
                     break;

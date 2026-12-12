@@ -15,6 +15,7 @@ async function test(name, fn) {
 const sent = (p, type) => p.evaluate((t) => window.__sent.filter(m => !t || m.type === t), type);
 const clearSent = (p) => p.evaluate(() => { window.__sent.length = 0; });
 const hostPost = (p, m) => p.evaluate((m) => window.__hostPost(m), m);
+const cards = (p) => p.$$eval('#cards .card:not(.editing)', (c) => c.map(x => [x.querySelector('.subj').textContent, x.querySelector('.time').textContent, x.querySelector('.tag').textContent, x.classList[1]]));
 
 // PROGRESS.md 3.5（已确认）：每个分类里应有的设置项
 const EXPECTED = {
@@ -36,9 +37,10 @@ const EXAMS = [
 // 对比度按 WCAG 公式计算：文字颜色取 CSS 实际值（含半透明），背景取“隐藏文字后”的实际渲染像素
 // （玻璃、色块都算进去）。每个区域取最差的 5% 像素，色块飘到哪里都要够清楚。
 async function contrasts(browser, page, items) {
-  await page.addStyleTag({ content: '*{color:transparent!important;-webkit-text-fill-color:transparent!important;transition:none!important;text-shadow:none!important}' });
+  const hide = await page.addStyleTag({ content: '*{color:transparent!important;-webkit-text-fill-color:transparent!important;transition:none!important;text-shadow:none!important}' });
   await page.waitForTimeout(80);
   const png = await page.screenshot();
+  await hide.evaluate((n) => n.remove());
   const dec = await browser.newPage();
   const r = await dec.evaluate(async ({ b64, items }) => {
     const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
@@ -113,7 +115,7 @@ async function contrasts(browser, page, items) {
   console.log('自动保存');
   await test('开关：点击立即切换并发给主程序保存，右下角显示“已保存”；没有保存/取消按钮', async () => {
     const p = await openSettings(browser, { page: 'appearance' });
-    assert.equal(await p.$$eval('button', (b) => b.filter(x => /^(保存|取消)$/.test(x.textContent.trim())).length), 0);
+    assert.equal(await p.$$eval('button', (b) => b.filter(x => !x.closest('#modal') && /^(保存|取消)$/.test(x.textContent.trim())).length), 0, '没有保存/取消按钮（删除确认框里的“取消”除外）');
     await clearSent(p);
     const t = '.row[data-key="topMost"] .toggle';
     assert.equal(await p.getAttribute(t, 'aria-checked'), 'false');
@@ -379,7 +381,7 @@ async function contrasts(browser, page, items) {
     await p.close();
   });
 
-  console.log('预览、考试列表、其他');
+  console.log('预览、其他');
   await test('预览时钟：嵌入真正的时钟页面，跟随主题、12/24 小时制、是否显示秒；预览自己的动态效果关闭（省 CPU）', async () => {
     const p = await openSettings(browser, { page: 'appearance', time: `${D}T15:12:30` });
     const fr = () => p.evaluate(() => { const d = document.getElementById('preview-frame').contentDocument;
@@ -393,23 +395,284 @@ async function contrasts(browser, page, items) {
     await p.close();
   });
 
-  await test('考试列表：只显示科目、起止时间和状态（未开始“几点开考”/进行中高亮/已结束变暗），按时间排序，可切换日期', async () => {
+  console.log('考试卡片：编辑、删除、撤销、批量清理');
+  await test('考试卡片：科目、起止时间、状态（未开始“几点开考”/进行中高亮带细进度线/已结束变暗），按时间排序，可切换日期；每张卡片有垃圾桶', async () => {
     const p = await openSettings(browser, { state: { exams: EXAMS }, time: `${D}T15:12:30` });
-    const cards = () => p.$$eval('.card', (c) => c.map(x => [x.querySelector('.subj').textContent, x.querySelector('.time').textContent, x.querySelector('.tag').textContent, x.classList[1]]));
-    assert.deepStrictEqual(await cards(), [
+    assert.deepStrictEqual(await cards(p), [
       ['语文', '08:30 – 11:00', '已结束', 'ended'], ['数学', '14:30 – 16:30', '进行中', 'running'], ['英语', '17:00 – 18:00', '17:00 开考', 'upcoming']]);
     assert.ok(!(await p.textContent('#cards')).includes('考场'), '卡片里不重复显示考场号');
+    assert.equal(await p.$$eval('.card .trash', (t) => t.length), 3);
+    // 进行中：细进度线在 (15:12:30 − 14:30) / 120 分钟 ≈ 35.4% 处；其他卡片没有
+    const bar = await p.$eval('.card.running', (c) => ({ p: +c.style.getPropertyValue('--p'), shown: getComputedStyle(c.querySelector('.pbar')).display, h: c.querySelector('.pbar').getBoundingClientRect().height }));
+    assert.ok(Math.abs(bar.p - 0.354) < 0.01 && bar.shown === 'block' && bar.h <= 4, JSON.stringify(bar));
+    assert.equal(await p.$eval('.card.upcoming .pbar', (x) => getComputedStyle(x).display), 'none');
+    assert.equal(await p.$eval('.card.ended .card-main', (x) => getComputedStyle(x).opacity), '0.55');
+    // 垃圾桶：鼠标移上去变红
+    const c0 = await p.$eval('.card.upcoming .trash', (x) => getComputedStyle(x).color);
+    await p.hover('.card.upcoming .trash'); await p.waitForTimeout(250);
+    const c1 = await p.$eval('.card.upcoming .trash', (x) => getComputedStyle(x).color);
+    assert.notEqual(c0, c1); assert.equal(c1, 'rgb(255, 122, 122)');
     assert.equal(await p.textContent('#date-label'), '12月11日 星期五 · 今天');
     await p.click('#date-next');
-    assert.deepStrictEqual(await cards(), [['物理', '09:00 – 10:30', '09:00 开考', 'upcoming']]);
+    assert.deepStrictEqual(await cards(p), [['物理', '09:00 – 10:30', '09:00 开考', 'upcoming']]);
     assert.equal(await p.textContent('#date-label'), '12月12日 星期六 · 明天');
     await p.click('#date-today');
-    assert.equal((await cards()).length, 3);
-    await clearSent(p);
-    await p.click('.card.running');
-    await p.click('#add-exam');
-    assert.equal((await sent(p, 'editExams')).length, 2, '阶段 A：编辑和添加打开旧版考试窗口');
+    assert.equal((await cards(p)).length, 3);
     assert.match(await p.textContent('#exam-summary'), /共 4 场，今天 3 场/);
+    assert.equal((await sent(p, 'editExams')).length, 0, '不再打开旧的考试安排窗口');
+    await p.close();
+  });
+
+  await test('最后 N 分钟：进行中卡片的细进度线变琥珀色（与时钟一致）', async () => {
+    const p = await openSettings(browser, { state: { exams: EXAMS, warnMinutes: 15 }, time: `${D}T16:20:00` });
+    assert.equal(await p.$eval('.card.running', (c) => c.classList.contains('warn')), true);
+    const p2 = await openSettings(browser, { state: { exams: EXAMS, warnMinutes: 15 }, time: `${D}T16:10:00` });
+    assert.equal(await p2.$eval('.card.running', (c) => c.classList.contains('warn')), false);
+    await p.close(); await p2.close();
+  });
+
+  await test('原地编辑：点卡片展开（科目/开始/结束），改完回车或离开输入框自动保存；时钟数据立即更新；焦点不丢', async () => {
+    const p = await openSettings(browser, { state: { exams: EXAMS }, time: `${D}T15:12:30` });
+    await p.click('.card.upcoming .card-main');
+    assert.ok(await p.isVisible('.card.editing'));
+    assert.equal(await p.textContent('.ed-title'), '修改考试 · 12月11日');
+    assert.deepStrictEqual(await p.evaluate(() => ['ed-subj', 'ed-start', 'ed-end'].map(i => document.getElementById(i).value)), ['英语', '17:00', '18:00']);
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'ed-subj');
+    // 科目可从列表选（datalist，与 C# 的 ExamRules.Subjects 相同）
+    assert.deepStrictEqual(await p.$$eval('#subject-list option', (o) => o.map(x => x.value)), ['语文', '数学', '英语', '物理', '化学', '生物', '政治', '历史', '地理', '跨学科', '道德与法治']);
+    await clearSent(p);
+    await p.fill('#ed-end', '1830');           // 只打数字也行
+    await p.keyboard.press('Enter');
+    await p.waitForTimeout(100);
+    assert.deepStrictEqual((await sent(p, 'exam')).map(m => [m.op, m.orig.end, m.exam.end]), [['update', '18:00', '18:30']]);
+    assert.equal(await p.inputValue('#ed-end'), '18:30', '规范成 HH:MM');
+    assert.deepStrictEqual((await p.evaluate(() => window.__hostState.exams)).find(e => e.subject === '英语').end, '18:30');
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'ed-end', '保存后焦点还在原来的输入框');
+    assert.equal(await p.textContent('.ed-status'), '已保存');
+    assert.equal(await p.textContent('#toast-text'), '已保存');
+    // 改科目后按 Tab 离开：自动保存
+    await p.fill('#ed-subj', '物理');
+    await p.keyboard.press('Tab');
+    await p.waitForTimeout(100);
+    assert.equal((await sent(p, 'exam')).pop().exam.subject, '物理');
+    assert.ok(await p.isVisible('.card.editing'), '仍在编辑');
+    // 没有改动时不发送
+    await clearSent(p);
+    await p.focus('#ed-start'); await p.keyboard.press('Enter');
+    assert.equal((await sent(p, 'exam')).length, 0);
+    // 收起：Esc 先收起编辑框（不关窗口），焦点回到这张卡片
+    await p.keyboard.press('Escape');
+    assert.equal(await p.$('.card.editing'), null);
+    assert.equal(await p.evaluate(() => document.body.classList.contains('closing')), false);
+    assert.deepStrictEqual(await cards(p), [['语文', '08:30 – 11:00', '已结束', 'ended'], ['数学', '14:30 – 16:30', '进行中', 'running'], ['物理', '17:00 – 18:30', '17:00 开考', 'upcoming']]);
+    assert.equal(await p.evaluate(() => document.activeElement.closest('.card').querySelector('.subj').textContent), '物理');
+    await p.close();
+  });
+
+  await test('编辑校验：时间重叠、结束早于开始、格式不对、科目为空 → 在对应输入框下方显示 C# 规则的中文提示，不保存；改对后提示消失', async () => {
+    const p = await openSettings(browser, { state: { exams: EXAMS }, time: `${D}T15:12:30` });
+    await p.click('.card.upcoming .card-main');
+    await p.fill('#ed-start', '16:00'); await p.keyboard.press('Enter'); await p.waitForTimeout(80);
+    assert.equal(await p.textContent('#ed-err-t'), '这场考试（16:00–18:00）与已有的“数学 14:30–16:30”时间重叠，请调整时间。');
+    assert.deepStrictEqual(await p.evaluate(() => ['ed-subj', 'ed-start', 'ed-end'].map(i => document.getElementById(i).classList.contains('bad'))), [false, true, true]);
+    assert.equal(await p.textContent('.ed-status'), '没有保存');
+    assert.equal((await p.evaluate(() => window.__hostState.exams)).find(e => e.subject === '英语').start, '17:00', '没有保存');
+    await p.fill('#ed-start', '19:00'); await p.keyboard.press('Enter'); await p.waitForTimeout(80);
+    assert.match(await p.textContent('#ed-err-t'), /^结束时间（18:00）早于开始时间（19:00）/);
+    await p.fill('#ed-start', '17:6'); await p.keyboard.press('Enter'); await p.waitForTimeout(80);
+    assert.equal(await p.textContent('#ed-err-t'), '开始时间格式不正确，应为“时:分”，例如 09:00。');
+    await p.fill('#ed-start', '17:00'); await p.fill('#ed-subj', ''); await p.keyboard.press('Enter'); await p.waitForTimeout(80);
+    assert.equal(await p.textContent('#ed-err-s'), '请选择或输入考试科目。');
+    assert.equal(await p.textContent('#ed-err-t'), '');
+    await p.fill('#ed-subj', '英语'); await p.keyboard.press('Enter'); await p.waitForTimeout(80);
+    assert.equal(await p.textContent('#ed-err-s'), '');
+    assert.equal(await p.$$eval('.ed-grid .bad', (b) => b.length), 0);
+    // 有错误时收起：提示没有保存，数据不变
+    await p.fill('#ed-end', '16:00'); await p.keyboard.press('Enter'); await p.waitForTimeout(80);
+    await p.click('.ed-collapse');
+    assert.equal(await p.textContent('#toast-text'), '有错误的修改没有保存');
+    assert.equal((await p.evaluate(() => window.__hostState.exams)).find(e => e.subject === '英语').end, '18:00');
+    await p.close();
+  });
+
+  await test('添加考试：点“＋ 添加考试”出现空白卡片（默认接在当天最后一场后面、2 小时），填好科目即保存；不完整就收起则放弃；其他日期有提示', async () => {
+    const p = await openSettings(browser, { state: { exams: EXAMS }, time: `${D}T15:12:30` });
+    await p.click('#add-exam');
+    assert.equal(await p.textContent('.ed-title'), '添加考试 · 12月11日');
+    assert.deepStrictEqual(await p.evaluate(() => ['ed-subj', 'ed-start', 'ed-end'].map(i => document.getElementById(i).value)), ['', '18:00', '20:00']);
+    assert.equal(await p.isHidden('.ed-del'), true, '还没保存时没有删除按钮');
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'ed-subj');
+    await clearSent(p);
+    await p.keyboard.press('Enter');
+    assert.equal((await sent(p, 'exam')).length, 0, '没填科目不保存');
+    await p.fill('#ed-subj', '化学'); await p.keyboard.press('Enter'); await p.waitForTimeout(100);
+    assert.deepStrictEqual((await sent(p, 'exam')).map(m => [m.op, m.exam.subject, m.exam.start, m.exam.end]), [['add', '化学', '18:00', '20:00']]);
+    assert.equal(await p.textContent('.ed-title'), '修改考试 · 12月11日', '保存后变成普通的修改');
+    assert.equal(await p.isVisible('.ed-del'), true);
+    await p.fill('#ed-end', '19:30'); await p.keyboard.press('Enter'); await p.waitForTimeout(100);
+    assert.deepStrictEqual((await sent(p, 'exam')).pop().op, 'update');
+    await p.keyboard.press('Escape');
+    assert.deepStrictEqual((await cards(p)).map(c => c[0]), ['语文', '数学', '英语', '化学']);
+    // 放弃：不完整的新卡片收起后直接消失，不发送
+    await clearSent(p);
+    await p.click('#add-exam'); await p.keyboard.press('Escape');
+    assert.equal(await p.$('.card.editing'), null);
+    assert.equal((await sent(p, 'exam')).length, 0);
+    // 添加到明天：提示到那天才显示
+    await p.click('#date-next'); await p.click('#add-exam');
+    assert.deepStrictEqual(await p.evaluate(() => [document.getElementById('ed-start').value, document.getElementById('ed-end').value]), ['10:30', '12:30']);
+    await p.fill('#ed-subj', '生物'); await p.keyboard.press('Enter'); await p.waitForTimeout(100);
+    assert.equal(await p.textContent('#toast-text'), '已保存。这场在 12月12日，到那天时钟才会显示');
+    await p.close();
+  });
+
+  await test('删除：点垃圾桶直接删除（不弹框），时钟数据立即更新；底部“已删除「英语」 撤销”6 秒；点撤销放回原位置', async () => {
+    const p = await openSettings(browser, { state: { exams: EXAMS }, time: `${D}T15:12:30` });
+    await clearSent(p);
+    await p.click('.card.upcoming .trash');
+    await p.waitForTimeout(80);
+    assert.equal(await p.isHidden('#modal'), true, '不弹确认框');
+    assert.deepStrictEqual((await sent(p, 'exam')).map(m => [m.op, m.exams.map(e => e.subject)]), [['delete', ['英语']]]);
+    assert.deepStrictEqual((await p.evaluate(() => window.__hostState.exams)).map(e => e.subject), ['语文', '数学', '物理'], '已写入');
+    assert.deepStrictEqual((await cards(p)).map(c => c[0]), ['语文', '数学']);
+    assert.ok(await p.$eval('#undo', (u) => u.classList.contains('show')));
+    assert.equal(await p.textContent('#undo-text'), '已删除「英语」');
+    await p.click('#undo-btn'); await p.waitForTimeout(80);
+    assert.deepStrictEqual((await sent(p, 'exam')).pop().op, 'restore');
+    assert.deepStrictEqual((await cards(p)).map(c => c[0]), ['语文', '数学', '英语'], '回到原位置');
+    assert.equal(await p.textContent('#toast-text'), '已恢复');
+    assert.equal(await p.$eval('#undo', (u) => u.classList.contains('show')), false);
+    // 6 秒后撤销条自动消失，删除保持
+    await p.click('.card.ended .trash'); await p.waitForTimeout(80);
+    await p.clock.fastForward(5500);
+    assert.ok(await p.$eval('#undo', (u) => u.classList.contains('show')), '5.5 秒时还在');
+    await p.clock.fastForward(700);
+    assert.equal(await p.$eval('#undo', (u) => u.classList.contains('show')), false, '6 秒后消失');
+    assert.deepStrictEqual((await cards(p)).map(c => c[0]), ['数学', '英语']);
+    await p.close();
+  });
+
+  await test('连续删除两场：撤销条以最后一次为准（之前那次直接生效）；Ctrl+Z 也能撤销', async () => {
+    const p = await openSettings(browser, { state: { exams: EXAMS }, time: `${D}T15:12:30` });
+    await p.click('.card.ended .trash'); await p.waitForTimeout(80);
+    await p.click('.card.upcoming .trash'); await p.waitForTimeout(80);
+    assert.equal(await p.textContent('#undo-text'), '已删除「英语」');
+    await p.keyboard.press('Control+z'); await p.waitForTimeout(80);
+    assert.deepStrictEqual((await cards(p)).map(c => c[0]), ['数学', '英语']);
+    await p.close();
+  });
+
+  await test('删除进行中的考试先确认：“这场考试正在进行，确定删除吗？”，默认焦点在“取消”；取消不删，确认才删', async () => {
+    const p = await openSettings(browser, { state: { exams: EXAMS }, time: `${D}T15:12:30` });
+    await clearSent(p);
+    await p.click('.card.running .trash');
+    assert.ok(await p.isVisible('#modal'));
+    assert.equal(await p.textContent('#modal-msg'), '这场考试正在进行，确定删除吗？');
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'modal-cancel');
+    // 焦点被限制在确认框里
+    for (let i = 0; i < 3; i++) await p.keyboard.press('Tab');
+    assert.ok(['modal-cancel', 'modal-ok'].includes(await p.evaluate(() => document.activeElement.id)));
+    await p.keyboard.press('Escape');                 // Esc = 取消，不关窗口
+    assert.equal(await p.isHidden('#modal'), true);
+    assert.equal(await p.evaluate(() => document.body.classList.contains('closing')), false);
+    assert.equal((await sent(p, 'exam')).length, 0);
+    await p.click('.card.running .card-main'); await p.click('.ed-del');   // 展开后右下角的“删除”按钮同样要确认
+    assert.ok(await p.isVisible('#modal'));
+    await p.click('#modal-ok'); await p.waitForTimeout(80);
+    assert.deepStrictEqual((await cards(p)).map(c => c[0]), ['语文', '英语']);
+    assert.equal(await p.$('.card.editing'), null);
+    assert.equal(await p.textContent('#undo-text'), '已删除「数学」');
+    await p.close();
+  });
+
+  await test('键盘：选中卡片按 Delete 删除，焦点移到下一张卡片；回车展开编辑', async () => {
+    const p = await openSettings(browser, { state: { exams: EXAMS }, time: `${D}T15:12:30` });
+    await p.focus('.card.ended .card-main');
+    await p.keyboard.press('Delete'); await p.waitForTimeout(100);
+    assert.deepStrictEqual((await cards(p)).map(c => c[0]), ['数学', '英语']);
+    assert.equal(await p.evaluate(() => document.activeElement.closest('.card').querySelector('.subj').textContent), '数学');
+    await p.keyboard.press('Enter');
+    assert.ok(await p.isVisible('.card.editing'));
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'ed-subj');
+    await p.close();
+  });
+
+  await test('“更多”菜单：删除已结束的考试（含以前日期，不用确认）；清空今天（确认里写场数），批量删除同样可撤销', async () => {
+    const exams = EXAMS.concat([{ date: '2026-12-10', subject: '历史', start: '09:00', end: '10:00' }]);
+    const p = await openSettings(browser, { state: { exams }, time: `${D}T15:12:30` });
+    await p.click('#exam-more');
+    assert.equal(await p.getAttribute('#exam-more', 'aria-expanded'), 'true');
+    assert.deepStrictEqual(await p.$$eval('#exam-menu button', (b) => b.map(x => x.textContent)), ['删除已结束的考试', '清空今天所有考试']);
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'menu-del-ended');
+    await p.keyboard.press('ArrowDown');
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'menu-clear-today');
+    await p.keyboard.press('Escape');
+    assert.equal(await p.isHidden('#exam-menu'), true);
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'exam-more');
+    // 删除已结束：语文（今天）+ 历史（昨天）
+    await p.click('#exam-more'); await p.click('#menu-del-ended'); await p.waitForTimeout(80);
+    assert.equal(await p.isHidden('#modal'), true);
+    assert.equal(await p.textContent('#undo-text'), '已删除 2 场已结束的考试');
+    assert.deepStrictEqual((await p.evaluate(() => window.__hostState.exams)).map(e => e.subject), ['数学', '英语', '物理']);
+    await p.click('#undo-btn'); await p.waitForTimeout(80);
+    assert.deepStrictEqual((await p.evaluate(() => window.__hostState.exams)).map(e => e.subject), ['历史', '语文', '数学', '英语', '物理']);
+    // 清空今天：确认框写明场数；取消不删
+    await p.click('#exam-more'); await p.click('#menu-clear-today');
+    assert.equal(await p.textContent('#modal-msg'), '将删除今天（12月11日）的 3 场考试，确定吗？');
+    assert.match(await p.textContent('#modal-sub'), /其中有一场正在进行/);
+    assert.equal(await p.textContent('#modal-ok'), '删除 3 场');
+    await p.click('#modal-cancel');
+    assert.equal((await cards(p)).length, 3);
+    await p.click('#exam-more'); await p.click('#menu-clear-today'); await p.click('#modal-ok'); await p.waitForTimeout(80);
+    assert.equal(await p.textContent('#undo-text'), '已清空今天的 3 场考试');
+    assert.equal(await p.textContent('#cards'), '今天没有安排考试');
+    await p.click('#undo-btn'); await p.waitForTimeout(80);
+    assert.deepStrictEqual((await cards(p)).map(c => c[0]), ['语文', '数学', '英语']);
+    assert.equal(await p.textContent('#toast-text'), '已恢复 3 场考试');
+    // 没有可删的
+    const p2 = await openSettings(browser, { state: { exams: [] }, time: `${D}T15:12:30` });
+    await p2.click('#exam-more'); await p2.click('#menu-del-ended');
+    assert.equal(await p2.textContent('#toast-text'), '没有已结束的考试');
+    await p2.click('#exam-more'); await p2.click('#menu-clear-today');
+    assert.equal(await p2.textContent('#toast-text'), '今天没有考试');
+    await p.close(); await p2.close();
+  });
+
+  await test('撤销时如果原时间段已被新考试占用：不放回，并用中文说明原因', async () => {
+    const p = await openSettings(browser, { state: { exams: EXAMS }, time: `${D}T15:12:30` });
+    await p.click('.card.upcoming .trash'); await p.waitForTimeout(80);
+    await p.click('#add-exam'); await p.fill('#ed-subj', '化学'); await p.fill('#ed-start', '17:30'); await p.fill('#ed-end', '18:30');
+    await p.keyboard.press('Enter'); await p.waitForTimeout(80);
+    await p.click('#undo-btn'); await p.waitForTimeout(80);
+    assert.match(await p.textContent('#toast-text'), /有 1 场没能恢复：“英语 17:00–18:00”：这场考试（17:00–18:00）与已有的“化学 17:30–18:30”时间重叠/);
+    await p.close();
+  });
+
+  await test('Esc 的顺序：先关确认框 → 再关菜单 → 再收起编辑框 → 最后才关闭窗口；关闭窗口前先保存编辑框里的内容', async () => {
+    const p = await openSettings(browser, { state: { exams: EXAMS }, time: `${D}T15:12:30` });
+    await p.click('.card.upcoming .card-main');
+    await p.fill('#ed-subj', '生物');            // 还没离开输入框
+    await clearSent(p);
+    await p.click('#close');
+    await p.waitForTimeout(260);
+    const s = await sent(p);
+    const iExam = s.findIndex(m => m.type === 'exam'), iClose = s.findIndex(m => m.type === 'closeReady');
+    assert.ok(iExam >= 0 && iClose > iExam, '先保存再关闭：' + JSON.stringify(s.map(m => m.type)));
+    assert.equal(s[iExam].exam.subject, '生物');
+    await p.close();
+  });
+
+  await test('别处删除了正在编辑的考试：编辑框自动收起并提示；状态刷新不打断正在输入的内容', async () => {
+    const p = await openSettings(browser, { state: { exams: EXAMS }, time: `${D}T15:12:30` });
+    await p.click('.card.upcoming .card-main');
+    await p.focus('#ed-subj'); await p.keyboard.press('End'); await p.keyboard.type('x');
+    await p.evaluate(() => window.settingsUI.renderExams());          // 每 15 秒的刷新
+    await hostPost(p, { type: 'state', state: { exams: [{ date: '2026-12-11', subject: '英语', start: '17:00', end: '18:00' }] } });
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'ed-subj');
+    assert.equal(await p.inputValue('#ed-subj'), '英语x', '正在输入的内容不被覆盖');
+    await hostPost(p, { type: 'state', state: { exams: [] } });
+    assert.equal(await p.$('.card.editing'), null);
+    assert.equal(await p.textContent('#toast-text'), '这场考试已在别处被修改或删除');
     await p.close();
   });
 
@@ -456,6 +719,49 @@ async function contrasts(browser, page, items) {
         items.forEach((b, i) => { if (!(crs[i] >= 4.5)) bad.push(`${theme}/${pg} ${b.s}「${b.text}」${crs[i].toFixed(2)}`); });
         await p.close();
       }
+    }
+    assert.ok(bad.length === 0, "\n        " + bad.join("\n        "));
+  });
+
+  await test('对比度（阶段 B 新增部分）：编辑框、错误提示、“更多”菜单、确认框、撤销条，深浅两色都 ≥ 4.5:1', async () => {
+    const bad = [];
+    const collect = (p, sel) => p.evaluate((sel) => {
+      const out = [];
+      for (const s of sel) for (const e of document.querySelectorAll(s)) {
+        const r = e.getBoundingClientRect();
+        if (r.width < 4 || r.height < 4 || e.disabled || getComputedStyle(e).visibility === 'hidden' || !(e.textContent.trim() || e.value)) continue;
+        const cs = getComputedStyle(e), hasBg = !/rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor);
+        const ix = hasBg ? Math.min(parseFloat(cs.borderTopLeftRadius) || 0, r.height / 2) : 0, iy = hasBg ? 2 : 0;
+        let op = 1; for (let a = e; a; a = a.parentElement) op *= +getComputedStyle(a).opacity;
+        const m = cs.color.match(/[\d.]+/g).map(Number);
+        out.push({ s, text: e.textContent.trim().slice(0, 12), rgba: [m[0], m[1], m[2], (m[3] ?? 1) * op],
+          box: { x: r.x + ix, y: r.y + iy, width: Math.min(r.width - 2 * ix, 160), height: Math.min(r.height - 2 * iy, 60) } });
+      }
+      return out;
+    }, sel);
+    const check = async (p, label, sel) => {
+      const items = await collect(p, sel);
+      if (!items.length) bad.push(label + '：没有找到元素');
+      const crs = await contrasts(browser, p, items);
+      items.forEach((b, i) => { if (!(crs[i] >= 4.5)) bad.push(`${label} ${b.s}「${b.text}」${crs[i].toFixed(2)}`); });
+    };
+    for (const theme of ['dark', 'light']) {
+      let p = await openSettings(browser, { state: { theme, exams: EXAMS }, time: `${D}T15:12:30`, settle: 900 });
+      await p.click('.card.upcoming .card-main');
+      await p.fill('#ed-start', '16:00'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
+      await p.evaluate(() => { document.querySelector('.card.editing').scrollIntoView({ block: 'end' }); document.getElementById('toast').classList.remove('show'); });
+      await p.waitForTimeout(250);
+      await check(p, theme + '/编辑框', ['.ed-title', '.ed-collapse', '.ed-grid label', '#ed-subj', '.ed-err', '.ed-hint', '.ed-status', '.ed-del']);
+      await p.close();
+      p = await openSettings(browser, { state: { theme, exams: EXAMS }, time: `${D}T15:12:30`, settle: 900 });
+      await p.click('#exam-more'); await p.waitForTimeout(250);
+      await check(p, theme + '/菜单', ['#exam-menu button', '#exam-more']);
+      await p.keyboard.press('Escape');
+      await p.click('.card.running .trash'); await p.waitForTimeout(400);
+      await check(p, theme + '/确认框', ['#modal-msg', '#modal-sub', '#modal-cancel', '#modal-ok']);
+      await p.click('#modal-ok'); await p.waitForTimeout(500);
+      await check(p, theme + '/撤销条', ['#undo-text', '#undo-btn']);
+      await p.close();
     }
     assert.ok(bad.length === 0, "\n        " + bad.join("\n        "));
   });
