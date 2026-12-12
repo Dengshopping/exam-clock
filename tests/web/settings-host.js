@@ -25,8 +25,18 @@ const DEFAULT_STATE = {
   warnMinutes: 15, sound: false, showUpcoming: true, showCountdown: true, autoDeleteExpired: false, nextLeadMinutes: 30, endHoldMinutes: 30,
   wallpaperMode: false, wallpaperMonitor: '', autoStart: false, exams: [],
 };
+// “关于”页面的文字：和 C# 一样直接取自 Models/AppInfo.cs，版本号取自 ExamClock.csproj 的 <Version>（不在测试里另写一份）
+const SRC = path.resolve(__dirname, '../../src/ExamClock');
+function readAbout() {
+  const cs = fs.readFileSync(path.join(SRC, 'Models/AppInfo.cs'), 'utf8');
+  const c = (n) => { const m = cs.match(new RegExp('const string ' + n + ' = "([^"]*)"')); if (!m) throw new Error('AppInfo.cs 缺少 ' + n); return m[1]; };
+  const ver = fs.readFileSync(path.join(SRC, 'ExamClock.csproj'), 'utf8').match(/<Version>([^<]+)<\/Version>/)[1];
+  return { name: c('Name'), version: ver, tagline: c('Tagline'), author: c('Author'), credit: c('Credit'), repoUrl: c('RepoUrl') };
+}
+const ABOUT = readAbout();
 const DEFAULT_INFO = {
-  version: '1.0.0', settingsPath: '%AppData%\\ExamClock\\settings.json', logPath: 'D:\\考场时钟\\logs',
+  about: ABOUT,
+  version: ABOUT.version, settingsPath: '%AppData%\\ExamClock\\settings.json', logPath: 'D:\\考场时钟\\logs',
   monitors: [{ key: '', name: '主显示器（默认）' }, { key: '\\\\.\\DISPLAY1', name: '显示器 1（主）  1920×1080' }, { key: '\\\\.\\DISPLAY2', name: '显示器 2  1280×1024' }],
   wallpaperActive: false, winRadius: 8,
 };
@@ -120,4 +130,4 @@ async function openSettings(browser, opts = {}) {
   await page.waitForTimeout(opts.settle ?? 700); // 打开动画 + 预览加载
   return page;
 }
-module.exports = { openSettings, buildSettingsHtml, extractThemeVars, ORIGIN, DEFAULT_STATE, DEFAULT_INFO };
+module.exports = { ABOUT, openSettings, buildSettingsHtml, extractThemeVars, ORIGIN, DEFAULT_STATE, DEFAULT_INFO };

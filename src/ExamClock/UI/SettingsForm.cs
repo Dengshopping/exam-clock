@@ -288,6 +288,9 @@ internal sealed class SettingsForm : Form
                 case "openFolder":
                     OpenFolder(m.TryGetProperty("which", out var w) ? w.GetString() : null);
                     break;
+                case "openRepo":
+                    OpenRepo();
+                    break;
                 case "exam":
                 {
                     var r = _app.ExamOp(m);
@@ -337,12 +340,10 @@ internal sealed class SettingsForm : Form
             var sc = screens[i];
             monitors.Add(new { key = sc.DeviceName, name = $"显示器 {i + 1}{(sc.Primary ? "（主）" : "")}  {sc.Bounds.Width}×{sc.Bounds.Height}" });
         }
-        string ver = Application.ProductVersion;
-        int plus = ver.IndexOf('+');
-        if (plus > 0) ver = ver[..plus];
         return new
         {
-            version = ver,
+            version = AppInfo.Version,
+            about = AppInfo.ToJson(),
             settingsPath = _app.SettingsFilePath.Replace(appData, "%AppData%"),
             logPath = Log.Directory.Replace(localAppData, "%LocalAppData%"),
             monitors,
@@ -360,6 +361,17 @@ internal sealed class SettingsForm : Form
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
         }
         catch (Exception ex) { Log.Warn("打开文件夹失败：" + ex.Message); }
+    }
+
+    /// <summary>“关于”里的项目地址：交给系统默认浏览器打开（不在程序内打开）。只打开 AppInfo 里写好的网址，不接受网页传来的网址。</summary>
+    private static void OpenRepo()
+    {
+        try
+        {
+            if (!AppInfo.IsSafeUrl(AppInfo.RepoUrl)) { Log.Warn("项目地址不是 https 网址，未打开"); return; }
+            Process.Start(new ProcessStartInfo(AppInfo.RepoUrl) { UseShellExecute = true });
+        }
+        catch (Exception ex) { Log.Warn("打开项目地址失败：" + ex.Message); }
     }
 
     private void Post(object obj)

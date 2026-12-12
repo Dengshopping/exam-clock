@@ -429,3 +429,69 @@ public class ExamEditorTests
         Assert.False(File.Exists(Path.Combine(root, "src", "ExamClock", "UI", "LegacySettingsForm.cs")));
     }
 }
+
+public class AppInfoTests
+{
+    private static string Root()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "src", "ExamClock", "ExamClock.csproj"))) dir = dir.Parent;
+        return dir!.FullName;
+    }
+
+    [Fact] public void About_texts_are_set_in_one_place()
+    {
+        Assert.Equal("桌面时钟", AppInfo.Name);
+        Assert.Equal("考试倒计时桌面时钟", AppInfo.Tagline);
+        Assert.Equal("DeepClaude", AppInfo.Author);
+        Assert.Equal("使用 Claude Code 辅助开发", AppInfo.Credit);
+        Assert.Equal("https://github.com/DeepClaude-sys/exam-clock", AppInfo.RepoUrl);
+        Assert.True(AppInfo.IsSafeUrl(AppInfo.RepoUrl));
+    }
+
+    [Fact] public void Version_comes_from_assembly_without_commit_suffix()
+    {
+        Assert.Equal("1.0.0", AppInfo.CleanVersion("1.0.0+0656cf52a877"));
+        Assert.Equal("1.2.3", AppInfo.CleanVersion(" 1.2.3 "));
+        Assert.Equal("", AppInfo.CleanVersion(null));
+        Assert.Equal("", AppInfo.CleanVersion(""));
+        Assert.DoesNotContain("+", AppInfo.Version);
+        Assert.False(string.IsNullOrEmpty(AppInfo.Version));
+    }
+
+    [Fact] public void Version_is_written_only_in_csproj()
+    {
+        string root = Root();
+        string csproj = File.ReadAllText(Path.Combine(root, "src", "ExamClock", "ExamClock.csproj"));
+        Assert.Contains("<Version>1.0.0</Version>", csproj);
+        string cs = File.ReadAllText(Path.Combine(root, "src", "ExamClock", "Models", "AppInfo.cs"));
+        string html = File.ReadAllText(Path.Combine(root, "src", "ExamClock", "Web", "settings.html"));
+        Assert.DoesNotContain("\"1.0.0\"", cs);
+        Assert.DoesNotContain("1.0.0", html);
+        // 作者、网址、简介只在 AppInfo.cs 里，页面不写死
+        foreach (var s in new[] { AppInfo.Author, AppInfo.RepoUrl, AppInfo.Tagline, AppInfo.Credit }) Assert.DoesNotContain(s, html);
+    }
+
+    [Fact] public void Only_https_urls_are_opened()
+    {
+        Assert.False(AppInfo.IsSafeUrl("file:///C:/Windows/System32/calc.exe"));
+        Assert.False(AppInfo.IsSafeUrl("http://example.com"));
+        Assert.False(AppInfo.IsSafeUrl("C:\\Windows\\notepad.exe"));
+        Assert.False(AppInfo.IsSafeUrl(""));
+        Assert.False(AppInfo.IsSafeUrl(null));
+        Assert.True(AppInfo.IsSafeUrl("https://github.com/x/y"));
+    }
+
+    [Fact] public void No_update_check_or_telemetry_code()
+    {
+        string root = Root();
+        foreach (var f in Directory.GetFiles(Path.Combine(root, "src", "ExamClock"), "*.*", SearchOption.AllDirectories))
+        {
+            if (f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") || f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")) continue;
+            if (!(f.EndsWith(".cs") || f.EndsWith(".html"))) continue;
+            string t = File.ReadAllText(f);
+            foreach (var s in new[] { "HttpClient", "WebClient", "HttpWebRequest", "fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "telemetry", "analytics" })
+                Assert.False(t.Contains(s, StringComparison.OrdinalIgnoreCase), $"{Path.GetFileName(f)} 里有 {s}");
+        }
+    }
+}

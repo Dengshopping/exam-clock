@@ -4,7 +4,8 @@
 //       主题、玻璃质感开关、壁纸模式关折射、不支持时降级、帧率低自动降级、折射 ≤ 30fps、暂停、预览时钟、考试列表、对比度、布局不溢出。
 const { chromium } = require('playwright');
 const assert = require('assert');
-const { openSettings, DEFAULT_STATE } = require('./settings-host');
+const { openSettings, DEFAULT_STATE, ABOUT, ORIGIN } = require('./settings-host');
+const fs = require('fs'), path = require('path');
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -71,8 +72,10 @@ async function contrasts(browser, page, items) {
   console.log('布局和设置项');
   await test('5 个分类按顺序排列，各分类里的设置项与 PROGRESS.md 3.5 一致，没有遗漏或放错', async () => {
     const p = await openSettings(browser);
-    const tabs = await p.$$eval('.nav-item', (b) => b.map(x => [x.dataset.page, x.textContent.trim()]));
+    const tabs = await p.$$eval('#tabs .nav-item', (b) => b.map(x => [x.dataset.page, x.textContent.trim()]));
     assert.deepStrictEqual(tabs, [['exam', '考试'], ['appearance', '外观'], ['remind', '提醒'], ['wallpaper', '壁纸'], ['general', '通用']]);
+    // “关于”单独在导航最下方，不在 5 个分类里
+    assert.deepStrictEqual(await p.$$eval('#tabs-bottom .nav-item', (b) => b.map(x => [x.dataset.page, x.textContent.trim()])), [['about', '关于']]);
     for (const [pg, keys] of Object.entries(EXPECTED)) {
       const got = await p.$$eval(`#page-${pg} .row[data-key]`, (r) => r.map(x => x.dataset.key));
       assert.deepStrictEqual(got.sort(), keys.slice().sort(), pg);
@@ -688,7 +691,7 @@ async function contrasts(browser, page, items) {
     await clearSent(p);
     await p.click('#open-settings-dir'); await p.click('#open-log-dir');
     assert.deepStrictEqual((await sent(p, 'openFolder')).map(m => m.which), ['settings', 'logs']);
-    assert.match(await p.textContent('#about'), /考场时钟\s*版本 1\.0\.0/);
+    assert.match(await p.textContent('#about'), /设置文件：.*日志文件夹：/);
     await p.close();
   });
 
@@ -764,6 +767,108 @@ async function contrasts(browser, page, items) {
       await p.close();
     }
     assert.ok(bad.length === 0, "\n        " + bad.join("\n        "));
+  });
+
+  console.log('关于');
+  await test('“关于”在导航最下方（预览时钟和 5 个分类之下、版本号之上），内容居中：软件名、版本号、简介、作者、开发说明、项目地址', async () => {
+    const p = await openSettings(browser, { page: 'about' });
+    const box = async (s) => p.$eval(s, (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, b: r.bottom }; });
+    const last = await box('#tab-general'), about = await box('#tab-about'), ver = await box('#nav-ver'), nav = await box('#nav');
+    assert.ok(about.y > last.b + 40, '和 5 个分类之间留出空白（在最下方）');
+    assert.ok(about.b <= ver.y + 1 && ver.b <= nav.b, '在版本号之上、导航之内');
+    assert.equal(await p.textContent('#page-title'), '关于');
+    assert.equal(await p.getAttribute('#tab-about', 'aria-selected'), 'true');
+    assert.equal(await p.textContent('#about-name'), ABOUT.name);
+    assert.equal(await p.textContent('#about-ver'), '版本 v' + ABOUT.version);
+    assert.equal(await p.textContent('#about-tagline'), ABOUT.tagline);
+    assert.equal(await p.textContent('#about-author'), '作者' + ABOUT.author);
+    assert.equal(await p.textContent('#about-credit'), ABOUT.credit);
+    assert.equal((await p.textContent('#about-repo')).trim(), ABOUT.repoUrl);
+    assert.deepStrictEqual([ABOUT.name, ABOUT.version, ABOUT.tagline, ABOUT.author, ABOUT.credit, ABOUT.repoUrl],
+      ['桌面时钟', '1.0.0', '考试倒计时桌面时钟', 'DeepClaude', '使用 Claude Code 辅助开发', 'https://github.com/DeepClaude-sys/exam-clock']);
+    // 居中：每一行的中心都在卡片中心附近；不溢出
+    const centers = await p.$$eval('#app-about > :not([hidden])', (els) => { const g = els[0].parentElement.getBoundingClientRect();
+      return els.map(e => { const r = e.getBoundingClientRect(); return [Math.abs(r.x + r.width / 2 - (g.x + g.width / 2)), r.right <= g.right + 0.5 && r.x >= g.x - 0.5]; }); });
+    assert.ok(centers.every(([d, inside]) => d < 1.5 && inside), JSON.stringify(centers));
+    assert.ok(await p.$eval('#pages', (e) => e.scrollWidth <= e.clientWidth), '不横向溢出');
+    await p.close();
+  });
+
+  await test('项目地址：点击只发 openRepo 给主程序（由主程序用系统默认浏览器打开），页面本身不跳转、不开新窗口、不联网', async () => {
+    const p = await openSettings(browser, { page: 'about' });
+    const reqs = [];
+    p.on('request', (r) => reqs.push(r.url()));
+    const popups = []; p.on('popup', (x) => popups.push(x));
+    await clearSent(p);
+    await p.click('#about-repo');
+    await p.waitForTimeout(400);
+    assert.deepStrictEqual(await sent(p), [{ type: 'openRepo' }], '只发 openRepo，不带网址（网址由主程序决定）');
+    assert.equal(p.url(), ORIGIN + '/settings.html', '页面没有跳转');
+    assert.equal(popups.length, 0, '没有新窗口');
+    assert.ok(reqs.every(u => u.startsWith(ORIGIN + '/')), '没有对外请求：' + reqs.join(', '));
+    // 页面里没有写死作者、网址；也没有联网、统计的代码
+    const html = fs.readFileSync(path.resolve(__dirname, '../../src/ExamClock/Web/settings.html'), 'utf8');
+    for (const s of [ABOUT.author, ABOUT.repoUrl, 'github.com', ABOUT.tagline]) assert.ok(!html.includes(s), '页面里写死了：' + s);
+    for (const s of ['fetch(', 'XMLHttpRequest', 'sendBeacon', 'WebSocket', 'window.open', '<a ']) assert.ok(!html.includes(s), '页面里有：' + s);
+    await p.close();
+  });
+
+  await test('键盘：Tab 能进入“关于”；在“通用”按 ↓ 到“关于”，在“关于”按 ↑ 回“通用”、↓ 回“考试”；回车/空格打开项目地址', async () => {
+    const p = await openSettings(browser, { page: 'general' });
+    await p.focus('#tab-general');
+    await p.keyboard.press('ArrowDown');
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'tab-about');
+    assert.equal(await p.textContent('#page-title'), '关于');
+    await p.keyboard.press('ArrowUp');
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'tab-general');
+    await p.keyboard.press('End');
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'tab-about');
+    await p.keyboard.press('ArrowDown');
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'tab-exam');
+    // Tab 顺序：当前分类 → “关于”（不在“关于”页时也能用 Tab 进入）
+    await p.keyboard.press('Tab');
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'tab-about');
+    await p.keyboard.press('Enter');
+    assert.equal(await p.textContent('#page-title'), '关于');
+    // 在“关于”页：Shift+Tab 回到上面的分类，Tab 依次到项目地址
+    await p.keyboard.press('Shift+Tab');
+    assert.equal(await p.evaluate(() => document.activeElement.dataset.page), 'exam');
+    await p.focus('#tab-about');
+    await clearSent(p);
+    let guard = 0;
+    while (guard++ < 10 && await p.evaluate(() => document.activeElement.id) !== 'about-repo') await p.keyboard.press('Tab');
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'about-repo', 'Tab 能到项目地址');
+    await p.keyboard.press('Enter'); await p.keyboard.press('Space');
+    assert.equal((await sent(p, 'openRepo')).length, 2);
+    await p.close();
+  });
+
+  await test('对比度（关于）：深色和浅色下，所有文字 ≥ 4.5:1；没有主程序信息时不报错', async () => {
+    const bad = [];
+    for (const theme of ['dark', 'light']) {
+      const p = await openSettings(browser, { state: { theme }, page: 'about', settle: 900 });
+      const items = await p.evaluate(() => {
+        const out = [];
+        for (const e of document.querySelectorAll('#app-about h2, #app-about .ver, #app-about .tagline, #app-about .author, #app-about .author b, #about-repo span, #app-about .hint, #app-about .credit, #tab-about, #page-title')) {
+          const r = e.getBoundingClientRect(); if (r.width < 4) continue;
+          const cs = getComputedStyle(e), m = cs.color.match(/[\d.]+/g).map(Number);
+          out.push({ s: e.id || e.className || e.tagName, text: e.textContent.trim().slice(0, 12), rgba: [m[0], m[1], m[2], m[3] ?? 1], box: { x: r.x, y: r.y, width: Math.min(r.width, 160), height: r.height } });
+        }
+        return out;
+      });
+      assert.ok(items.length >= 9, '找到的文字太少：' + items.length);
+      const crs = await contrasts(browser, p, items);
+      items.forEach((b, i) => { if (!(crs[i] >= 4.5)) bad.push(`${theme} ${b.s}「${b.text}」${crs[i].toFixed(2)}`); });
+      await p.close();
+    }
+    assert.ok(bad.length === 0, "\n        " + bad.join("\n        "));
+    const errors = [];
+    const p = await openSettings(browser, { info: { about: null }, page: 'about' });
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.evaluate(() => window.settingsUI.renderAll && window.settingsUI.renderAll());
+    assert.ok(await p.$eval('#about-repo', (e) => e.hidden), '没有网址时不显示按钮');
+    assert.deepStrictEqual(errors, []);
+    await p.close();
   });
 
   await test('非法 / 缺失数据不报错（没有主程序、空的考试列表、未知的显示器）', async () => {

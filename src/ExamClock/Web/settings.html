@@ -174,6 +174,27 @@ body.closing #ui { animation: springOut 200ms cubic-bezier(0.5, 0, 0.75, 0) both
 .nav-item[aria-selected="true"] { background: var(--nav-selected); color: var(--text-main); font-weight: 600; }
 .nav-item[aria-selected="true"] svg { stroke: var(--accent); }
 #nav .spacer { flex: 1; }
+#tabs-bottom { margin-bottom: 4px; }
+
+/* “关于”页面：居中、简洁，放在一张和其他分组一样的玻璃卡片里 */
+.app-about { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 30px 24px 26px; gap: 0; }
+.app-about .mark { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; margin-bottom: 14px;
+  background: rgba(var(--accent-rgb), 0.16); border: 1px solid rgba(var(--accent-rgb), 0.35); }
+.app-about .mark svg { width: 30px; height: 30px; fill: none; stroke: var(--accent-text); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.app-about h2 { font-size: 22px; font-weight: 600; color: var(--text-main); letter-spacing: 0.04em; margin: 0; }
+.app-about .ver { margin-top: 6px; font-size: 13px; color: var(--text-desc); font-variant-numeric: tabular-nums; }
+.app-about .tagline { margin-top: 14px; font-size: 14px; color: var(--text-ctl); }
+.app-about .author { margin-top: 18px; font-size: 13px; color: var(--text-desc); }
+.app-about .author b { color: var(--text-main); font-weight: 600; margin-left: 6px; }
+.app-about .repo { margin-top: 10px; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 10px; border-radius: 8px;
+  color: var(--text-main); font-size: 13px; word-break: break-all; transition: background-color 150ms ease;
+  /* 下划线画在按钮内边距里（不压在文字上），紫色 */
+  background-image: linear-gradient(rgba(var(--accent-rgb), 0.85), rgba(var(--accent-rgb), 0.85));
+  background-repeat: no-repeat; background-size: calc(100% - 20px) 1px; background-position: 10px calc(100% - 3px); }
+.app-about .repo:hover { background-color: var(--hover); }
+.app-about .repo svg { width: 14px; height: 14px; flex: none; fill: none; stroke: var(--accent-text); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.app-about .credit { margin-top: 18px; font-size: 12px; color: var(--text-ctl); }
+.app-about .hint { margin-top: 4px; font-size: 12px; color: var(--text-ctl); }
 #nav .ver { font-size: 11px; color: var(--text-desc); padding: 0 12px; }
 
 #main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -385,6 +406,7 @@ body.theme-light #toast { background: rgba(255,255,255,0.9); }
     <div id="preview" data-drag title="预览（与时钟画面一致）"><iframe id="preview-frame" src="index.html" tabindex="-1" aria-hidden="true"></iframe></div>
     <div role="tablist" aria-orientation="vertical" id="tabs"></div>
     <div class="spacer" data-drag></div>
+    <div role="tablist" aria-orientation="vertical" id="tabs-bottom" aria-label="关于"></div>
     <div class="ver" id="nav-ver"></div>
   </nav>
   <main id="main">
@@ -438,6 +460,7 @@ body.theme-light #toast { background: rgba(255,255,255,0.9); }
     appearance: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor" stroke="none" opacity=".35"/><path d="M12 3.5v17"/>',
     remind: '<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
     wallpaper: '<rect x="3.5" y="4.5" width="17" height="11.5" rx="1.5"/><path d="M9 20h6M12 16v4"/><path d="M6.5 13l3.5-3.5 2.5 2.5 2-2 3 3"/>',
+    about: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2" stroke-width="2.2"/>',
     general: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M5.6 18.4l1.6-1.6M16.8 7.2l1.6-1.6"/>'
   };
   // 考试列表用到的常量（在生成界面之前定义）
@@ -494,8 +517,10 @@ body.theme-light #toast { background: rgba(255,255,255,0.9); }
     ] },
     { id: "general", title: "通用", blocks: [
       { rows: [ { key: "autoStart", type: "toggle", name: "开机自启", desc: "开机后自动打开，并恢复上次的窗口模式或壁纸模式" } ] },
-      { title: "关于", custom: "about" },
+      { title: "文件位置", custom: "about" },
     ] },
+    // “关于”单独放在导航最下方（bottom），不算在上面 5 个分类里；文字都来自主程序 Models/AppInfo.cs
+    { id: "about", title: "关于", bottom: true, blocks: [ { custom: "appAbout" } ] },
   ];
 
   // =====================================================================
@@ -520,11 +545,12 @@ body.theme-light #toast { background: rgba(255,255,255,0.9); }
     const b = el("button", { class: "nav-item", role: "tab", id: "tab-" + p.id, "aria-controls": "page-" + p.id, "aria-selected": "false", "data-page": p.id },
       '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[p.id] + "</svg><span>" + p.title + "</span>");
     b.addEventListener("click", () => showPage(p.id, true));
-    tabs.appendChild(b);
+    (p.bottom ? $("tabs-bottom") : tabs).appendChild(b);
 
     const sec = el("section", { class: "page", id: "page-" + p.id, role: "tabpanel", "aria-labelledby": "tab-" + p.id, "data-page": p.id });
     for (const blk of p.blocks) {
       if (blk.custom === "examList") { sec.appendChild(buildExamList()); continue; }
+      if (blk.custom === "appAbout") { const g = el("div", { class: "group" }); g.appendChild(buildAppAbout()); sec.appendChild(g); continue; }
       if (blk.title) sec.appendChild(el("div", { class: "group-title" }, blk.title));
       const g = el("div", { class: "group" });
       if (blk.custom === "monitors") { g.id = "monitors"; g.setAttribute("role", "radiogroup"); g.setAttribute("aria-label", "壁纸显示器"); }
@@ -627,6 +653,39 @@ body.theme-light #toast { background: rgba(255,255,255,0.9); }
     });
     ["pointerup", "pointerleave", "pointercancel"].forEach(ev => btn.addEventListener(ev, stop));
     btn.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } });
+  }
+
+  // ---------- “关于”页面 ----------
+  // 不联网、不检查更新；点项目地址只是请主程序用系统默认浏览器打开（openRepo），网址由主程序决定
+  function buildAppAbout() {
+    const box = el("div", { class: "app-about", id: "app-about" });
+    box.appendChild(el("div", { class: "mark", "aria-hidden": "true" },
+      '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.2V13l2.6 1.6"/><path d="M9.5 3.5h5"/></svg>'));
+    box.appendChild(el("h2", { id: "about-name" }));
+    box.appendChild(el("div", { class: "ver", id: "about-ver" }));
+    box.appendChild(el("p", { class: "tagline", id: "about-tagline" }));
+    box.appendChild(el("div", { class: "author", id: "about-author" }));
+    const repo = el("button", { class: "repo", id: "about-repo", type: "button" });
+    repo.addEventListener("click", () => send({ type: "openRepo" }));
+    box.appendChild(repo);
+    box.appendChild(el("div", { class: "hint", id: "about-hint" }, "点击用系统默认浏览器打开"));
+    box.appendChild(el("div", { class: "credit", id: "about-credit" }));
+    return box;
+  }
+
+  function renderAppAbout() {
+    const a = INFO.about || {};
+    $("about-name").textContent = a.name || "";
+    $("about-ver").textContent = a.version ? "版本 v" + a.version : "";
+    $("about-tagline").textContent = a.tagline || "";
+    $("about-author").innerHTML = a.author ? "作者<b>" + esc(a.author) + "</b>" : "";
+    const repo = $("about-repo");
+    repo.innerHTML = a.repoUrl ? '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v3.5a.5.5 0 0 1-.5.5H3a.5.5 0 0 1-.5-.5V5a.5.5 0 0 1 .5-.5h3.5"/></svg><span>' + esc(a.repoUrl) + "</span>" : "";
+    repo.hidden = !a.repoUrl;
+    $("about-hint").hidden = !a.repoUrl;
+    repo.setAttribute("aria-label", "项目地址：" + (a.repoUrl || "") + "（用系统默认浏览器打开）");
+    repo.title = "用系统默认浏览器打开";
+    $("about-credit").textContent = a.credit || "";
   }
 
   function buildAbout() {
@@ -1000,10 +1059,10 @@ body.theme-light #toast { background: rgba(255,255,255,0.9); }
   }
 
   function renderAbout() {
-    $("about").innerHTML = "<b>考场时钟</b>" + (INFO.version ? "　版本 " + esc(INFO.version) : "") +
-      '<div class="path">设置文件：' + esc(INFO.settingsPath || "—") + "</div>" +
+    $("about").innerHTML = '<div class="path">设置文件：' + esc(INFO.settingsPath || "—") + "</div>" +
       '<div class="path">日志文件夹：' + esc(INFO.logPath || "—") + "</div>";
     $("nav-ver").textContent = INFO.version ? "v" + INFO.version : "";
+    renderAppAbout();
   }
 
   // =====================================================================
@@ -1016,14 +1075,15 @@ body.theme-light #toast { background: rgba(255,255,255,0.9); }
       const on = p.id === id;
       const t = $("tab-" + p.id);
       t.setAttribute("aria-selected", String(on));
-      t.tabIndex = on ? 0 : -1;
+      // 两组导航各留一个能用 Tab 键进入的按钮：上面 5 个分类里是当前分类（在“关于”页时是第一个），下面的“关于”一直可以
+      t.tabIndex = (on || p.bottom || (id === "about" && p === PAGES[0])) ? 0 : -1;
       $("page-" + p.id).classList.toggle("show", on);
     }
     $("page-title").textContent = PAGES.find(p => p.id === id).title;
     $("pages").scrollTop = 0;
     if (focusTab) $("tab-" + id).focus({ preventScroll: true });
   }
-  tabs.addEventListener("keydown", (e) => {
+  const onTabKey = (e) => {
     const i = PAGES.findIndex(p => p.id === current);
     let j = -1;
     if (e.key === "ArrowDown") j = (i + 1) % PAGES.length;
@@ -1031,7 +1091,9 @@ body.theme-light #toast { background: rgba(255,255,255,0.9); }
     else if (e.key === "Home") j = 0;
     else if (e.key === "End") j = PAGES.length - 1;
     if (j >= 0) { e.preventDefault(); showPage(PAGES[j].id, true); }
-  });
+  };
+  tabs.addEventListener("keydown", onTabKey);
+  $("tabs-bottom").addEventListener("keydown", onTabKey);
 
   function renderAll() {
     document.body.classList.toggle("theme-light", S.theme === "light");

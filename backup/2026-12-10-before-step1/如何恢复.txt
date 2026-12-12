@@ -9,7 +9,7 @@
 只想用回旧版程序：
 - 直接双击本文件夹里的 ExamClock.exe。
 - 如果本文件夹里没有 exe（例如从 GitHub 下载的仓库），可以从 Git 历史里下载旧版：
-  https://github.com/dengshopping/exam-clock/raw/d1e6bf8/dist/ExamClock.exe
+  https://github.com/DeepClaude-sys/exam-clock/raw/d1e6bf8/dist/ExamClock.exe
 
 想把源代码恢复成旧版：
 - 把本文件夹里的 src\ExamClock 整个复制回项目的 src\ExamClock（覆盖），

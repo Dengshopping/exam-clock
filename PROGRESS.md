@@ -27,19 +27,20 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 | `src/ExamClock/UI/SettingsForm.cs` | **新设置窗口**：无边框窗口承载 `settings.html`（WebView2），拖动、不能最大化、不出屏幕、记住位置、DPI、关闭动画、消息收发 |
 | `src/ExamClock/Models/SettingsPatch.cs` | 设置窗口逐项保存：项目名 ↔ `AppSettings` 属性、范围校验（中文错误）、把当前设置转成网页用的状态 |
 | `src/ExamClock/Models/ExamEditor.cs` | 设置窗口考试卡片的添加、修改、删除、撤销（恢复）；时间写法规范化；校验仍调用 `ExamRules` |
+| `src/ExamClock/Models/AppInfo.cs` | **“关于”页面的文字集中配置**：软件名、简介、作者、开发说明、项目地址；版本号从程序集读取（只在 `ExamClock.csproj` 的 `<Version>` 写一次）；只允许打开 https 网址 |
 | `src/ExamClock/Models/WebAssets.cs` | 从 index.html 取出两段主题变量，放进 settings.html 的占位符 |
 | `src/ExamClock/UI/Theme.cs` | 原生设置窗口/菜单的颜色；`ClockBackground()` 的背景色要和 index.html 的 `--bg` 一致 |
 | `src/ExamClock/Desktop/*.cs` | 动态壁纸：桌面层检测、挂载、Explorer 重启恢复、看门狗 |
 | `src/ExamClock/Models/` | `AppSettings.cs`（设置，含 `ToWebConfig`）、`ExamRules.cs`（考试校验：冲突、顺序、过期清理等，**校验规则继续用它**） |
 | `src/ExamClock/Services/` | `Log.cs`（日志）、`AutoStart.cs`（开机自启）、`FullscreenWatcher.cs`（检测前台全屏/最大化窗口） |
 | `src/ExamClock/Native/NativeMethods.cs` | Windows API 声明 |
-| `tests/ExamClock.Tests/` | C# 单元测试（目前 86 项，含设置窗口 27 项、考试卡片操作 28 项） |
-| `tests/web/` | 时钟页面自动化测试 `clock.test.js`（31 项）、设置窗口测试 `settings.test.js`（38 项，用 `settings-host.js` 模拟主程序，含与 C# 相同的考试规则）、`soak.js`（30 分钟连续运行 + CPU/内存记录）、`preview.js` |
+| `tests/ExamClock.Tests/` | C# 单元测试（目前 91 项，含设置窗口 27 项、考试卡片操作 28 项、关于 5 项） |
+| `tests/web/` | 时钟页面自动化测试 `clock.test.js`（31 项）、设置窗口测试 `settings.test.js`（42 项，用 `settings-host.js` 模拟主程序，含与 C# 相同的考试规则）、`soak.js`（30 分钟连续运行 + CPU/内存记录）、`preview.js` |
 | `dist/ExamClock.exe` | 打包好的 Windows 程序 |
 | `build.bat` | 在 Windows 上重新打包用 |
 | `README.md`、`TESTING.md` | 中文使用说明、测试记录和验收清单（**两份文档里同时有 Windows 和 Android 的内容，只能改 Windows 段落**） |
 | `backup/` | 备份（见 2.2） |
-| `docs/screenshots/` | 截图；`step1/` 是第一步优化后的截图和 30 分钟连续运行日志；`round1/` 进度线；`round2a/` 新设置窗口；`round2b/` 考试卡片编辑、删除、撤销 |
+| `docs/screenshots/` | 截图；`step1/` 是第一步优化后的截图和 30 分钟连续运行日志；`round1/` 进度线；`round2a/` 新设置窗口；`round2b/` 考试卡片编辑、删除、撤销；`round3/` “关于”页面 |
 | `android/`、`dist/ExamClock-Android.apk` | **Android 版，禁止触碰** |
 
 ### 1.3 硬性规则
@@ -178,17 +179,44 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 - **CPU**（同一台机器同一时段，占单核；今天测试机比昨天快，绝对值不能和 2.2c 直接比）：只有时钟 7.6%；+设置窗口（玻璃开，考试页无考试）50.2%；+设置窗口（玻璃开，考试页 2 场、其中 1 场进行中带细进度线）52.2%；+设置窗口（玻璃关，同样 2 场）7.8%；关闭设置窗口后 7.1%。即卡片和进度线约 +2%，关闭后回到原值。
 - android：35 个文件 sha256 前后一致，`git diff` 为空。
 
+### 2.2e 第 3 轮（2026-12-12）：仓库改名后的地址更新；设置窗口加“关于”页面
+**仓库地址**：GitHub 用户名改成 `DeepClaude-sys`，仓库新地址 `https://github.com/DeepClaude-sys/exam-clock`。
+- 文档里的旧地址（PROGRESS.md 两处、`backup/2026-12-10-before-step1/如何恢复.txt` 一处）已改成新地址。`backup/2026-12-12-round2b-before/` 里的 PROGRESS.md 是当时的快照，没改。android 里没有旧用户名。
+- **git 远程地址仍是旧地址** `https://github.com/Dengshopping/exam-clock`：这个会话只被授权访问旧名字，改成新地址后推送被拒（“不在本会话授权的仓库里”）；旧地址推送时 GitHub 会自动转到新仓库，实测可以正常推送。同名不同主人的仓库不能挂在同一个会话里，要彻底换成新名字需要用户新开一个以 `DeepClaude-sys/exam-clock` 为来源的会话。
+
+**“关于”页面（用户需求）**：左侧导航最下方单独放“关于”，原来的 5 个分类不变；内容居中：软件名“桌面时钟”、版本 v1.0.0（从程序集读）、简介“考试倒计时桌面时钟”、作者 DeepClaude、小字“使用 Claude Code 辅助开发”、项目地址（用系统默认浏览器打开）；作者、网址、简介集中在一个配置位置；不加任何联网检查更新、统计、遥测；键盘可操作；对比度达标。
+
+**改动文件**
+- 新增：`Models/AppInfo.cs`（集中配置）、`docs/screenshots/round3/`（about-dark、about-light、about-focus-dark）。
+- 修改：`UI/SettingsForm.cs`（`Info()` 多发一个 `about`；版本号改用 `AppInfo.Version`；新消息 `openRepo` → `Process.Start(网址, UseShellExecute = true)` 交给系统默认浏览器）、`Web/settings.html`（导航底部的“关于”、关于页面和样式；“通用”里原来叫“关于”的分组改名为“文件位置”，只留设置文件、日志文件夹两行和两个按钮）、`tests/web/settings-host.js`（模拟主程序的“关于”文字直接读 `AppInfo.cs` 和 csproj）、`tests/web/settings.test.js`（+4 项）、`tests/ExamClock.Tests/ModelTests.cs`（+5 项）、README、TESTING（只改 Windows 段落）、`dist/ExamClock.exe`。
+- 没改：`Web/index.html`、`AppController.cs`、`ExamClock.csproj`、android 全部。
+
+**做法**
+- 版本号只写在 `ExamClock.csproj` 的 `<Version>1.0.0</Version>`：`AppInfo.Version` 读程序集的 InformationalVersion 并去掉编译器附加的“+提交号”；设置窗口左下角的小版本号和“关于”里的版本号都来自它。
+- 作者、网址、简介、开发说明只写在 `AppInfo.cs`；网页里不写死（C# 测试和页面测试都会检查页面源码里没有这些字）。以后改这些只改 `AppInfo.cs`，然后重新编译。
+- 打开网址：网页只发 `{type:"openRepo"}`，**不带网址**；C# 只打开 `AppInfo.RepoUrl`，且必须是 https 网址。网页本身没有链接（`<a>`），不会在设置窗口里跳转（`NavigationStarting` 原本就拦截外部地址）。
+- 键盘：“关于”放在单独的一组导航（`#tabs-bottom`）；上面 5 个分类和“关于”之间可以用 ↑↓、Home/End 循环切换；Tab 键在“当前分类”之后就能到“关于”；“关于”页里 Tab 到项目地址，回车或空格打开。
+- 对比度：项目地址用主文字颜色，紫色下划线画在文字下方的空白里（不压在文字上）；小字用 `--text-ctl`（原用 `--text-desc`，深色下色块飘过时只有 4.44）。
+
+**测试（这台 Linux 服务器，Chromium 无头、无显卡）**
+- C# 单元测试 **91 项**通过（新增 5 项：文字集中配置；版本号去掉“+提交号”；版本号只在 csproj 写一次、页面不写死作者/网址/简介；只打开 https 网址（file:、http:、本地路径都拒绝）；源码里没有联网/统计代码：`HttpClient`、`WebClient`、`fetch(`、`XMLHttpRequest`、`sendBeacon`、`WebSocket`、telemetry、analytics）。
+- 设置页面测试 **42 项**通过（新增 4 项：位置和居中、内容；点击只发 openRepo、页面不跳转、不开新窗口、没有对外请求；键盘；深浅两色对比度 ≥ 4.5:1、没有程序信息时不报错）。
+- 时钟页面测试 31 项通过（index.html 没改）。exe 编译 0 警告 0 错误。
+- “关于”页面是静态内容，没有动画，没有另测 CPU。
+- android：35 个文件 sha256 前后一致。
+
 ### 2.3 备份
 - `backup/2026-12-10-before-step1/`：第一步开始前的 Windows 版源代码（`src/ExamClock`、`tests`、`build.bat`、`README.md`、`TESTING.md`）、旧版 `ExamClock.exe`（66,844,505 字节）和 `如何恢复.txt`。
-- **旧 exe 不提交 Git**：`.gitignore` 里有 `backup/**/*.exe`。旧版 exe 也可从 Git 历史下载：`https://github.com/dengshopping/exam-clock/raw/d1e6bf8/dist/ExamClock.exe`
-- **以后每一轮开始前，都要在 `backup/` 下新建一个带日期和轮次的文件夹**（只备份源代码和测试；旧 exe 如果已有备份就不用重复）。第 1 轮的备份：`backup/2026-12-11-round1-before/`。第 2 轮的备份：`backup/2026-12-11-round2-before/`（`src/ExamClock`（不含 bin/obj）、`tests/web`、`tests/ExamClock.Tests`、README、TESTING、build.bat）。阶段 B 的备份：`backup/2026-12-12-round2b-before/`（同样内容，另含当时的 PROGRESS.md）。
+- **旧 exe 不提交 Git**：`.gitignore` 里有 `backup/**/*.exe`。旧版 exe 也可从 Git 历史下载：`https://github.com/DeepClaude-sys/exam-clock/raw/d1e6bf8/dist/ExamClock.exe`
+- **以后每一轮开始前，都要在 `backup/` 下新建一个带日期和轮次的文件夹**（只备份源代码和测试；旧 exe 如果已有备份就不用重复）。第 1 轮的备份：`backup/2026-12-11-round1-before/`。第 2 轮的备份：`backup/2026-12-11-round2-before/`（`src/ExamClock`（不含 bin/obj）、`tests/web`、`tests/ExamClock.Tests`、README、TESTING、build.bat）。阶段 B 的备份：`backup/2026-12-12-round2b-before/`（同样内容，另含当时的 PROGRESS.md）。第 3 轮（关于页面）的备份：`backup/2026-12-12-round3-before/`（同样内容）。发布前替换下来的旧 exe：`backup/2026-12-12-release-before/ExamClock.exe`（不提交 Git）。
 
 ### 2.4 当前 exe
-- 路径：`dist/ExamClock.exe`，**66,886,000 字节**，SHA256 **`611a8be1b878bb2863be0c470f5bfac89871949f54db04f82ff2ccdf89aee39e`**（2026-12-12 发布前从提交 9de53c1 的源码干净重新编译；连续三次编译结果完全相同）。
-- 发布前核对：之前提交的 exe（66,886,001 字节，SHA256 前 16 位 `7d1f36a4b9ea16f3`）与当前源码重新编译的结果差 1 字节，无法证明是同一份构建，所以按用户要求重新构建并替换。旧 exe 备份在 `backup/2026-12-12-release-before/ExamClock.exe`（不提交 Git）。
-- 对应阶段：**第 2 轮阶段 B 之后**（见 2.2d）。网页设置窗口（液态玻璃）+ 考试卡片原地编辑、删除、撤销、批量清理；旧的原生“考试安排”窗口已删除。
+- 路径：`dist/ExamClock.exe`，**66,888,850 字节**，SHA256 **`615380a2b905a653f663dadec0b582daffd151705c980d7e4902e39af398a7cf`**（2026-12-12 第 3 轮加“关于”页面后干净重新编译）。
+- 上一版（第 2 轮阶段 B，提交 0656cf5）：66,886,000 字节，SHA256 `611a8be1b878bb2863be0c470f5bfac89871949f54db04f82ff2ccdf89aee39e`。
+- 当时的发布前核对：之前提交的 exe（66,886,001 字节，SHA256 前 16 位 `7d1f36a4b9ea16f3`）与当前源码重新编译的结果差 1 字节，无法证明是同一份构建，所以按用户要求重新构建并替换。旧 exe 备份在 `backup/2026-12-12-release-before/ExamClock.exe`（不提交 Git）。
+- 对应阶段：**第 3 轮之后**（见 2.2e）。网页设置窗口（液态玻璃）+ 考试卡片原地编辑、删除、撤销、批量清理 + “关于”页面；旧的原生“考试安排”窗口已删除。
 - 已推送到分支 `claude/windows-exam-clock-b4gvdz`。GitHub 上目前**没有任何 Release 和标签**。
-- 下载链接：`https://github.com/dengshopping/exam-clock/raw/claude/windows-exam-clock-b4gvdz/dist/ExamClock.exe`
+- 下载链接：`https://github.com/DeepClaude-sys/exam-clock/raw/claude/windows-exam-clock-b4gvdz/dist/ExamClock.exe`
 - 说明：`dist/ExamClock.exe` 本身一直在 Git 里（从最早的版本起就提交了，`.gitignore` 没有排除它）。若以后只想放在 Release、要从仓库里移除它，需要先问用户（旧下载链接会失效）。
 
 ### 2.5 真实测过的 vs 只是模拟的
@@ -413,9 +441,11 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 ### 4.3 遗留决定：空闲 CPU 未达标
 第一步优化后，在测试机上（无显卡）动画全开约占整机 5%（单核约 20%），**没有**达到“< 2%”。待用户在 Windows 上用任务管理器实测（验收清单第 34 项）后决定：A. 保持默认开（推荐先试）；B. 默认关闭“动态效果”；C. 去掉冒号呼吸。第 1 轮的光晕要小心不要再增加 CPU。
 
-### 4.4 发布 Release v1.0.0（进行中）
+### 4.4 发布 Release v1.0.0（暂停，用户之后自己发）
 2026-12-12 用户要求发布：标签 `v1.0.0`，标题“桌面时钟 v1.0.0”，只上传 `ExamClock.exe`（不传 apk），中文说明、不含个人信息。仓库里的 exe 保留，不改 `.gitignore`。
 流程（`gh release create` 被禁用，用 REST 接口）：核对/重新构建 exe → 建草稿 → 上传附件并核对大小 → 把草稿信息发给用户 → **等用户回复“确认发布”** → 把草稿改为正式发布。
+- **结果**：2026-12-12 建草稿时 REST 接口也被拒（HTTP 403“这种会话不允许创建、修改或删除 Release”），**没有建成**，GitHub 上没有 Release 和标签。已把发布说明和网页上手动发布的步骤发给用户。第 3 轮用户说“不要发布 Release，我之后再发”。
+- 以后发布时注意：附件要用**当时最新**的 `dist/ExamClock.exe`（第 3 轮后已变，见 2.4），发布说明里的 SHA256 也要换成新的；说明里可加一句“设置窗口新增‘关于’页面”。
 
 ---
 
@@ -436,6 +466,8 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 12. 设置窗口里修改“动态壁纸模式”会立即进入/退出壁纸模式；进入失败时开关自动弹回并在日志里写原因（没在 Windows 上测过）。
 13. 删除的写入时机按 2.2d 的理解实现（立即删除 + 6 秒内可放回），需要用户确认是否符合预期。
 14. 设置文件里如果有旧版本留下的、本身不合规的场次（例如时间重叠），在卡片上修改它时会按现在的规则提示冲突，需要先改对或删掉另一场。
+15. **git 远程地址还是旧的 `Dengshopping/exam-clock`**（见 2.2e）：靠 GitHub 自动转址推送到新仓库。如果以后 GitHub 停止转址（例如有人又新建了一个叫 `Dengshopping` 的账号），推送会失败；那时需要新开会话，以 `DeepClaude-sys/exam-clock` 为来源。
+16. **软件名两种叫法**：“关于”页面和 Release 标题用“桌面时钟”（用户指定）；程序的其他地方（托盘提示、窗口标题、exe 属性里的产品名 `考场时钟`、README 标题）仍是“考场时钟”。没有统一，是否统一等用户决定。
 
 ### 5.2 经验教训（避免再次踩坑）
 - **连续的 CSS 动画在没有显卡的环境里很费 CPU**：整屏背景漂移用连续动画会多占约一整个核心；冒号呼吸用平滑动画约 +30% 单核；所以背景改成每 2 秒一步（JS），冒号用 `steps(12)`。第 1 轮的光晕一定要先测 CPU 再定方案。
@@ -488,6 +520,14 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 - 62 编辑到一半直接关闭设置窗口：再打开，修改已保存（或有错误时没保存）。
 - 63 壁纸模式下删除/添加考试：桌面上的时钟立即更新。
 - 64 深色、浅色下编辑框、菜单、确认框、撤销条的文字都清楚。
+
+**第 3 轮：“关于”页面（`TESTING.md` 第 65～70 项）**
+- 65 左侧导航最下方有“关于”，上面 5 个分类不变；点开后内容居中：桌面时钟、版本 v1.0.0、简介、作者 DeepClaude、项目地址、“使用 Claude Code 辅助开发”。
+- 66 点项目地址：用系统默认浏览器打开 `https://github.com/DeepClaude-sys/exam-clock`；设置窗口本身不跳转、不弹出内置浏览器窗口。
+- 67 键盘：Tab 能到“关于”；↑↓ 在 6 项之间切换；在“关于”页 Tab 到项目地址按回车或空格能打开。
+- 68 深色、浅色下所有文字都看得清。
+- 69 右键 exe →“属性”→“详细信息”里的产品版本是 1.0.0，与“关于”和左下角的版本号一致。
+- 70 断网后打开“关于”：一切正常、没有任何错误或等待（程序不联网）。
 
 **更早的清单**：`TESTING.md` 的 1～26（窗口、拖动、全屏、壁纸模式、托盘、开机自启、改系统时间、考试设置、后续场次、自动删除、倒计时提示等）也都没在真 Windows 上测过。
 
