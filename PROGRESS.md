@@ -27,20 +27,21 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 | `src/ExamClock/UI/SettingsForm.cs` | **新设置窗口**：无边框窗口承载 `settings.html`（WebView2），拖动、不能最大化、不出屏幕、记住位置、DPI、关闭动画、消息收发 |
 | `src/ExamClock/Models/SettingsPatch.cs` | 设置窗口逐项保存：项目名 ↔ `AppSettings` 属性、范围校验（中文错误）、把当前设置转成网页用的状态 |
 | `src/ExamClock/Models/ExamEditor.cs` | 设置窗口考试卡片的添加、修改、删除、撤销（恢复）；时间写法规范化；校验仍调用 `ExamRules` |
-| `src/ExamClock/Models/AppInfo.cs` | **“关于”页面的文字集中配置**：软件名、简介、作者、开发说明、项目地址；版本号从程序集读取（只在 `ExamClock.csproj` 的 `<Version>` 写一次）；只允许打开 https 网址 |
+| `src/ExamClock/Models/AppInfo.cs` | **软件名和“关于”页面文字的唯一来源**：软件名“桌面时钟”（托盘、窗口标题、弹窗标题、网页标题、exe 属性的产品名和文件说明都从这里读）、简介、作者、开发说明、项目地址；版本号从程序集读取（只在 `ExamClock.csproj` 的 `<Version>` 写一次）；只允许打开 https 网址 |
+| `src/ExamClock/Web/img/about.webp` | “关于”页插图（480×720 WebP，约 104KB，打包进 exe）；原图在仓库根目录 `assets/26500.png`（不改名） |
 | `src/ExamClock/Models/WebAssets.cs` | 从 index.html 取出两段主题变量，放进 settings.html 的占位符 |
 | `src/ExamClock/UI/Theme.cs` | 原生设置窗口/菜单的颜色；`ClockBackground()` 的背景色要和 index.html 的 `--bg` 一致 |
 | `src/ExamClock/Desktop/*.cs` | 动态壁纸：桌面层检测、挂载、Explorer 重启恢复、看门狗 |
 | `src/ExamClock/Models/` | `AppSettings.cs`（设置，含 `ToWebConfig`）、`ExamRules.cs`（考试校验：冲突、顺序、过期清理等，**校验规则继续用它**） |
 | `src/ExamClock/Services/` | `Log.cs`（日志）、`AutoStart.cs`（开机自启）、`FullscreenWatcher.cs`（检测前台全屏/最大化窗口） |
 | `src/ExamClock/Native/NativeMethods.cs` | Windows API 声明 |
-| `tests/ExamClock.Tests/` | C# 单元测试（目前 91 项，含设置窗口 27 项、考试卡片操作 28 项、关于 5 项） |
-| `tests/web/` | 时钟页面自动化测试 `clock.test.js`（31 项）、设置窗口测试 `settings.test.js`（42 项，用 `settings-host.js` 模拟主程序，含与 C# 相同的考试规则）、`soak.js`（30 分钟连续运行 + CPU/内存记录）、`preview.js` |
+| `tests/ExamClock.Tests/` | C# 单元测试（目前 97 项，含设置窗口 27 项、考试卡片操作 28 项、关于 5 项、软件名 4 项、插图 2 项） |
+| `tests/web/` | 时钟页面自动化测试 `clock.test.js`（31 项）、设置窗口测试 `settings.test.js`（49 项，用 `settings-host.js` 模拟主程序，含与 C# 相同的考试规则）、`soak.js`（30 分钟连续运行 + CPU/内存记录）、`preview.js` |
 | `dist/ExamClock.exe` | 打包好的 Windows 程序 |
 | `build.bat` | 在 Windows 上重新打包用 |
 | `README.md`、`TESTING.md` | 中文使用说明、测试记录和验收清单（**两份文档里同时有 Windows 和 Android 的内容，只能改 Windows 段落**） |
 | `backup/` | 备份（见 2.2） |
-| `docs/screenshots/` | 截图；`step1/` 是第一步优化后的截图和 30 分钟连续运行日志；`round1/` 进度线；`round2a/` 新设置窗口；`round2b/` 考试卡片编辑、删除、撤销；`round3/` “关于”页面 |
+| `docs/screenshots/` | 截图；`step1/` 是第一步优化后的截图和 30 分钟连续运行日志；`round1/` 进度线；`round2a/` 新设置窗口；`round2b/` 考试卡片编辑、删除、撤销；`round3/` “关于”页面；`round4/` “关于”页改版（深浅主题各三张） |
 | `android/`、`dist/ExamClock-Android.apk` | **Android 版，禁止触碰** |
 
 ### 1.3 硬性规则
@@ -205,16 +206,51 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 - “关于”页面是静态内容，没有动画，没有另测 CPU。
 - android：35 个文件 sha256 前后一致。
 
+### 2.2f 第 4 轮（2026-12-12）：软件名统一为“桌面时钟”；“关于”页改版（插图、终端写代码动画、始终浅色）
+**用户需求**：见本轮对话（〇 统一软件名；一 插图；二 终端动画；三 “关于”页始终浅色；四 布局；五 性能；六 验收）。
+
+**〇 软件名统一**（只改显示名）
+- 托盘提示、时钟窗口标题、设置窗口标题、所有弹窗标题、WebView2 运行库提示、壁纸失败的气泡提示：都改用 `AppInfo.Name`。
+- 网页标题：`index.html`、`settings.html` 的 `<title>` 里只写占位符 `@APP_NAME@`，程序送出网页时换成 `AppInfo.Name`（`WebAssets.ApplyAppName`）。
+- exe 属性：`ExamClock.csproj` 编译时用正则从 `Models\AppInfo.cs` 读出 `Name`，作为 `Product`（产品名称）和 `AssemblyTitle`（文件说明）；读不到就停止编译。实测新 exe 属性：产品名称、文件说明都是“桌面时钟”。
+- 顺手：exe 属性里的“产品版本”原来是 `1.0.0+Git提交号`，加了 `IncludeSourceRevisionInInformationalVersion=false`，现在只显示 `1.0.0`（这也是之前“同样源码在不同提交上编出的 exe 差 1 字节”的原因）。
+- README 标题改为“桌面时钟（ExamClock）”；TESTING.md 的标题本来就是“测试记录”，不含软件名，没改；`build.bat` 注释、`index.html` 注释也改了。
+- **没改**：exe 文件名 `ExamClock.exe`、程序集名 `ExamClock`、命名空间、设置文件夹 `%AppData%\ExamClock`、日志文件夹、开机自启的注册表项名 `ExamClock`、单实例互斥量名（C# 测试逐一检查）。所以旧设置、开机自启都不受影响。
+
+**“关于”页改版**
+- **布局：选了优先方案（左栏插图、右栏信息 + 终端）**。760×520 窗口里放得下：插图 200×约 410px（`object-fit: cover`，左右各裁掉一点，脸、手里的花、书都完整），右栏宽约 286px，信息约 150px 高，终端 13 行；不出滚动条，代码行最长 37 个字符也不换行、不被裁（测试检查）。项目地址显示时省掉 `https://`（否则 286px 放不下），提示和读屏文字里是完整网址。
+- **插图**：原图 `assets/26500.png`（1024×1536 PNG，2.6MB，不改名）→ `Web/img/about.webp`（480×720，WebP 质量 88，105,960 字节，约 104KB），作为嵌入资源打包进 exe；设置窗口用 `https://examclock.local/img/about.webp` 从 exe 里读出（不联网）。`<img>` 平时没有 `src`，进入“关于”页才设置、离开就去掉（释放）。圆角 16px、1px 白色玻璃描边、柔和阴影，alt“应用插图”，没有动画。
+- **始终浅色**：`#page-about` 内容区是一块奶白→浅橙渐变的不透明度约 95% 的面板，深色、浅色主题下都一样；左侧导航、窗口边框、关闭按钮、顶部标题仍按全局主题。颜色全部在 `:root` 的 `--about-*`、`--term-*` 变量里（测试检查面板样式里没有写死的颜色）。文字：标题/正文 `#2A2A30`，次要 `#5C5C66`，项目地址 `color-mix(--accent 76%, 黑)`（悬停有下划线）。面板**不加** `backdrop-filter`：约 95% 不透明，模糊几乎看不出；实测它会让终端每一帧都重算模糊，多占约 25% 单核。
+- **终端卡片**：深色 `#0E0E10`，顶部三个小圆点 + 标题“claude-code”，自己画的，没有用任何官方标志或吉祥物。内容：光标闪两下 → 打出“给桌面时钟加一个功能”（软件名来自 AppInfo）→ “✻ 思考中...”（三点轮流亮）→ 换成“✻ 正在修改 Web/index.html” → 一行行打出 8 行代码（`index.html` 里真实的 `schedule()` 和进度线两行，只是把一长行拆成三行；测试检查每行都能在 `index.html` 里找到）→ “✓ 构建成功” → “✓ 测试通过” → 淡入“由 DeepClaude 与 Claude Code 共同制作 ♥”（作者名来自 AppInfo）。关键字用 `--accent` 调亮 30% 的颜色（深底上原色对比度只有 4.0），字符串暖橙、数字青色。一轮约 9.3 秒，停 3 秒，淡出 0.3 秒后从头再播；点击（或选中按回车/空格）立即重播。
+- **动画实现（性能关键）**：第一版用 CSS 动画（带延迟的 steps/opacity 动画 + 无限闪烁的光标），实测在无显卡的测试机上，玻璃开时多占约 32% 单核：因为只要有 CSS 动画在等待或运行，合成器就每秒画 60 帧，每帧都要重算整个窗口的玻璃模糊。改成 **JS 按时间表驱动**：只改 `transform` 和 `opacity`；有东西在动（打字、淡入、思考的点）时每 60 毫秒更新一次（约 16 次/秒），其余时间一次都不更新（按下一个时间点睡眠）；没有任何 CSS 无限动画。改完后“关于”页比其他分类：玻璃关时多约 3% 单核，玻璃开时多约 6～16%（见下表）。
+- **何时运行**：只有“当前在‘关于’页 + 窗口没被挡住（`active`）+ 页面可见 + 没在关闭”时才运行；任一条件不满足立即清掉计时器、画面回到开头；条件恢复后从头播。系统“减少动画”时直接画出最终画面，不循环、没有计时器。
+- **键盘**：终端卡片可以用 Tab 选中，回车/空格重播；项目地址照旧（回车/空格交给系统默认浏览器打开）。
+
+**改动文件**：`Models/AppInfo.cs`（注释）、`Models/WebAssets.cs`（`ApplyAppName`）、`ExamClock.csproj`（产品名从 AppInfo 读、产品版本不带提交号、嵌入插图）、`AppController.cs`、`Program.cs`、`UI/ClockForm.cs`、`UI/ClockSurface.cs`、`UI/SettingsForm.cs`（标题用 AppInfo.Name；送出插图）、`Web/index.html`、`Web/settings.html`、新增 `Web/img/about.webp`、`assets/26500.png`、`build.bat`（注释）、`tests/web/settings-host.js`、`tests/web/settings.test.js`（+7）、`tests/ExamClock.Tests/ModelTests.cs`（+6）、README、TESTING（只改 Windows 段落）、PROGRESS、`dist/ExamClock.exe`、`docs/screenshots/round4/`。
+
+**测试**：C# 97 项、设置页 49 项、时钟页 31 项全部通过（详见 TESTING.md 的 A4g）。截图 `docs/screenshots/round4/`。android 35 个文件 sha256 前后一致，`git diff` 为空。
+
+**CPU（这台无显卡测试机，占单核，每次测 30～39 秒，同一时段）**
+| 场景 | 玻璃质感开 | 玻璃质感关 |
+|---|---|---|
+| 只开时钟（设置窗口关闭） | 8.2% | — |
+| 设置窗口停在“考试”页 | 48.0% | 7.2% |
+| 设置窗口停在“关于”页（终端动画在播） | 58.2% / 59.5% / 61.2%（三次） | 11.2% |
+| 先开“关于”页 3 秒再切到“考试”页 | 44.9% / 46.1% / 52.4%（三次） | 8.6% |
+即“关于”页的动画：玻璃开时约多 6～16% 单核（平均约 11%），玻璃关时约多 3%；切走后回到和其他分类一样。改版过程中第一版（CSS 动画 + 面板毛玻璃）玻璃开时多约 32～42%，第二版去掉面板毛玻璃、改成 JS 低帧率驱动后降到现在的水平。玻璃开时多出来的部分主要是：每画一帧都要重算整个窗口的玻璃模糊（测试机没有显卡）。
+
+
 ### 2.3 备份
 - `backup/2026-12-10-before-step1/`：第一步开始前的 Windows 版源代码（`src/ExamClock`、`tests`、`build.bat`、`README.md`、`TESTING.md`）、旧版 `ExamClock.exe`（66,844,505 字节）和 `如何恢复.txt`。
 - **旧 exe 不提交 Git**：`.gitignore` 里有 `backup/**/*.exe`。旧版 exe 也可从 Git 历史下载：`https://github.com/DeepClaude-sys/exam-clock/raw/d1e6bf8/dist/ExamClock.exe`
-- **以后每一轮开始前，都要在 `backup/` 下新建一个带日期和轮次的文件夹**（只备份源代码和测试；旧 exe 如果已有备份就不用重复）。第 1 轮的备份：`backup/2026-12-11-round1-before/`。第 2 轮的备份：`backup/2026-12-11-round2-before/`（`src/ExamClock`（不含 bin/obj）、`tests/web`、`tests/ExamClock.Tests`、README、TESTING、build.bat）。阶段 B 的备份：`backup/2026-12-12-round2b-before/`（同样内容，另含当时的 PROGRESS.md）。第 3 轮（关于页面）的备份：`backup/2026-12-12-round3-before/`（同样内容）。发布前替换下来的旧 exe：`backup/2026-12-12-release-before/ExamClock.exe`（不提交 Git）。
+- **以后每一轮开始前，都要在 `backup/` 下新建一个带日期和轮次的文件夹**（只备份源代码和测试；旧 exe 如果已有备份就不用重复）。第 1 轮的备份：`backup/2026-12-11-round1-before/`。第 2 轮的备份：`backup/2026-12-11-round2-before/`（`src/ExamClock`（不含 bin/obj）、`tests/web`、`tests/ExamClock.Tests`、README、TESTING、build.bat）。阶段 B 的备份：`backup/2026-12-12-round2b-before/`（同样内容，另含当时的 PROGRESS.md）。第 3 轮（关于页面）的备份：`backup/2026-12-12-round3-before/`（同样内容）。第 4 轮（软件名 + 关于页改版）的备份：`backup/2026-12-12-round4-before/`（同样内容）。发布前替换下来的旧 exe：`backup/2026-12-12-release-before/ExamClock.exe`（不提交 Git）。
 
 ### 2.4 当前 exe
-- 路径：`dist/ExamClock.exe`，**66,888,850 字节**，SHA256 **`615380a2b905a653f663dadec0b582daffd151705c980d7e4902e39af398a7cf`**（2026-12-12 第 3 轮加“关于”页面后干净重新编译）。
+- 路径：`dist/ExamClock.exe`，**66,999,869 字节**，SHA256 **`104dbcfc2e49ed4c18a40be54e3787135fa1f063e86a6fedfe953405eb28e463`**（2026-12-12 第 4 轮软件名统一 + “关于”页改版后干净重新编译；exe 属性：产品名称/文件说明“桌面时钟”，产品版本 1.0.0）。
+- 第 3 轮：66,888,850 字节，SHA256 `615380a2b905a653f663dadec0b582daffd151705c980d7e4902e39af398a7cf`。
 - 上一版（第 2 轮阶段 B，提交 0656cf5）：66,886,000 字节，SHA256 `611a8be1b878bb2863be0c470f5bfac89871949f54db04f82ff2ccdf89aee39e`。
 - 当时的发布前核对：之前提交的 exe（66,886,001 字节，SHA256 前 16 位 `7d1f36a4b9ea16f3`）与当前源码重新编译的结果差 1 字节，无法证明是同一份构建，所以按用户要求重新构建并替换。旧 exe 备份在 `backup/2026-12-12-release-before/ExamClock.exe`（不提交 Git）。
-- 对应阶段：**第 3 轮之后**（见 2.2e）。网页设置窗口（液态玻璃）+ 考试卡片原地编辑、删除、撤销、批量清理 + “关于”页面；旧的原生“考试安排”窗口已删除。
+- 对应阶段：**第 4 轮之后**（见 2.2f）。网页设置窗口（液态玻璃）+ 考试卡片原地编辑、删除、撤销、批量清理 + “关于”页（插图、终端动画）；软件名“桌面时钟”；旧的原生“考试安排”窗口已删除。
 - 已推送到分支 `claude/windows-exam-clock-b4gvdz`。GitHub 上目前**没有任何 Release 和标签**。
 - 下载链接：`https://github.com/DeepClaude-sys/exam-clock/raw/claude/windows-exam-clock-b4gvdz/dist/ExamClock.exe`
 - 说明：`dist/ExamClock.exe` 本身一直在 Git 里（从最早的版本起就提交了，`.gitignore` 没有排除它）。若以后只想放在 Release、要从仓库里移除它，需要先问用户（旧下载链接会失效）。
@@ -467,7 +503,10 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 13. 删除的写入时机按 2.2d 的理解实现（立即删除 + 6 秒内可放回），需要用户确认是否符合预期。
 14. 设置文件里如果有旧版本留下的、本身不合规的场次（例如时间重叠），在卡片上修改它时会按现在的规则提示冲突，需要先改对或删掉另一场。
 15. **git 远程地址还是旧的 `Dengshopping/exam-clock`**（见 2.2e）：靠 GitHub 自动转址推送到新仓库。如果以后 GitHub 停止转址（例如有人又新建了一个叫 `Dengshopping` 的账号），推送会失败；那时需要新开会话，以 `DeepClaude-sys/exam-clock` 为来源。
-16. **软件名两种叫法**：“关于”页面和 Release 标题用“桌面时钟”（用户指定）；程序的其他地方（托盘提示、窗口标题、exe 属性里的产品名 `考场时钟`、README 标题）仍是“考场时钟”。没有统一，是否统一等用户决定。
+16. ~~软件名两种叫法~~：第 4 轮已统一为“桌面时钟”（见 2.2f）。Android 版没改（按规则不碰），手机上仍叫“考场时钟”。
+17. 设置页测试“别处删除了正在编辑的考试”在整套测试一起跑、机器很忙时偶尔失败一次（提示文字先后顺序的时间竞争，单独重跑 3 次都通过）；是阶段 B 的测试本身的时序问题，和“关于”页无关，暂未改。
+18. 终端动画的帧数是按无显卡的测试机定的（约 16 次/秒），打字看起来是一格一格的。在有显卡的电脑上可以更流畅，但没在真机上看过；如果觉得卡顿感明显，可以把 `TICK_MS` 从 60 改小。
+19. “关于”页在玻璃质感开时比其他分类多约 6～16% 单核（测试机，无显卡）。如果 Windows 上也明显，可选：A. 在“关于”页时暂停边缘折射（面板挡住了大部分内容区，看不太出来）；B. 终端动画只播一轮就停在最终画面，点击再播；C. 保持现状。
 
 ### 5.2 经验教训（避免再次踩坑）
 - **连续的 CSS 动画在没有显卡的环境里很费 CPU**：整屏背景漂移用连续动画会多占约一整个核心；冒号呼吸用平滑动画约 +30% 单核；所以背景改成每 2 秒一步（JS），冒号用 `steps(12)`。第 1 轮的光晕一定要先测 CPU 再定方案。
@@ -528,6 +567,20 @@ Windows 桌面时钟（也可当考场时钟）：C# + .NET 8 + WinForms + WebVi
 - 68 深色、浅色下所有文字都看得清。
 - 69 右键 exe →“属性”→“详细信息”里的产品版本是 1.0.0，与“关于”和左下角的版本号一致。
 - 70 断网后打开“关于”：一切正常、没有任何错误或等待（程序不联网）。
+
+**第 4 轮：软件名 + “关于”页改版（`TESTING.md` 第 71～82 项）**
+- 71 托盘图标提示、时钟窗口在任务栏的名字、设置窗口在任务栏的名字、出错弹窗标题都是“桌面时钟”。
+- 72 exe 右键“属性”→“详细信息”：文件说明、产品名称“桌面时钟”，产品版本 1.0.0；文件名仍是 ExamClock.exe。
+- 73 用旧版留下的设置启动新版：考试、主题、位置都还在；开机自启仍有效（设置和注册表名没变）。
+- 74 深色主题下打开“关于”：内容区是奶白/浅橙的浅色面板，左侧导航、关闭按钮仍是深色；切换分类没有白闪。
+- 75 浅色主题下同样是这块浅色面板。
+- 76 插图清楚、不模糊，圆角，有淡淡的白边和阴影；没有动。
+- 77 终端动画：光标闪两下 → 打出提示 → 思考中 → 一行行代码 → ✓ 构建成功 → ✓ 测试通过 → “由 DeepClaude 与 Claude Code 共同制作”；停约 3 秒，淡出后重播；点一下立即重播。
+- 78 动画中切到“考试”再切回来：从头开始播。
+- 79 动画中把一个最大化窗口盖住设置窗口，再切回来：从头开始播。
+- 80 任务管理器：“关于”页打开时和切到其他分类时，ExamClock.exe + msedgewebview2.exe 的 CPU 差别（测试机上：玻璃开约多 6～16% 单核，玻璃关约多 3%；有显卡的电脑应更小）。
+- 81 Windows 设置 → 辅助功能 → 视觉效果 → 关闭“动画效果”，再打开“关于”：直接显示最终画面，不动。
+- 82 断网：插图照常显示（打包在 exe 里）；点项目地址仍由默认浏览器打开。
 
 **更早的清单**：`TESTING.md` 的 1～26（窗口、拖动、全屏、壁纸模式、托盘、开机自启、改系统时间、考试设置、后续场次、自动删除、倒计时提示等）也都没在真 Windows 上测过。
 

@@ -1,0 +1,1300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>考场时钟 · 设置</title>
+<style>
+/* =====================================================================
+   一、样式变量
+   ---------------------------------------------------------------------
+   颜色、玻璃参数（--accent、--glass-*、--blob-blur 等）和时钟页面共用同一套：
+   程序打开设置窗口时，会把 index.html 开头的两段变量原样放到下面的占位符里，
+   所以想改颜色/玻璃效果，只改 index.html 一处即可。
+   紧接着的“后备值”只在占位符没被替换时（例如直接用浏览器打开本文件）生效。
+   ===================================================================== */
+:root, body.theme-dark {
+  --accent: #9D6BFF; --accent-rgb: 157, 107, 255;
+  --text-main: #F2F2F5; --text-2: #B9BCC4; --text-sub: rgba(255,255,255,0.55);
+  --bg: #0E0E10; --warn: #E3A64B;
+  --glass-radius: 18px; --glass-blur: 24px; --glass-saturate: 160%; --glass-tint: 0.08;
+  --glass-border: 0.18; --glass-highlight: 0.22; --glass-shadow: 0.35; --blob-blur: 45px;
+}
+body.theme-light {
+  --accent: #7C4DFF; --accent-rgb: 124, 77, 255;
+  --text-main: #121216; --text-2: #43464D; --text-sub: rgba(0,0,0,0.55);
+  --bg: #F5F5F3; --warn: #9A5C0A;
+  --glass-tint: 0.55; --glass-border: 0.9; --glass-highlight: 0.6; --glass-shadow: 0.10;
+}
+/*@THEME_VARS@*/
+
+/* 设置窗口自己的变量（时钟页面用不到的） */
+:root, body.theme-dark {
+  --blob-1: #7C4DFF;            /* 背后色块：紫（主） */
+  --blob-2: #2E7BFF;            /* 蓝 */
+  --blob-3: #22D3C5;            /* 青（点缀） */
+  --blob-alpha: 0.50;           /* 色块浓度 */
+  --group-bg: rgba(255,255,255,0.055);   /* 分组卡片底色（比玻璃再亮一层） */
+  --group-border: rgba(255,255,255,0.09);
+  --input-bg: rgba(255,255,255,0.10);    /* 输入框：更浅一层的半透明底 */
+  --input-border: rgba(255,255,255,0.20);
+  --hover: rgba(255,255,255,0.07);
+  --nav-selected: rgba(var(--accent-rgb), 0.24); /* 导航选中：淡紫色背景 */
+  --toggle-off: rgba(255,255,255,0.24);
+  --danger: #FF7A7A;
+  /* 文字对比度（≥ 4.5:1，色块飘到文字后面时也够）：比时钟页面的 --text-2 / --text-sub 再清楚一档 */
+  --text-ctl: #E0E2E7;          /* 导航、分段按钮、卡片时间等控件文字 */
+  --text-desc: rgba(255,255,255,0.70);   /* 灰色说明、分组标题 */
+  --accent-text: #C4A8FF;       /* 紫色文字（“回到今天”等） */
+  --accent-fill: #7C4DFF;       /* 紫色底 + 白字（选中的分段、进行中标签）：白字对比度 4.8 */
+  --danger-fill: #D32F2F;       /* 确认删除按钮（红底白字，对比度 5.0） */
+  --menu-bg: #24222E;           /* 弹出菜单、确认框、撤销条的底色（不透明，保证文字清楚） */
+  --plain-card: #1B1B20;        /* 关闭玻璃质感 / 不支持时：普通卡片底色 */
+  --edge: 14px;                 /* 边缘折射带的宽度（中间保持清晰） */
+  --win-radius: 0px;            /* 窗口圆角（Windows 11 由系统画 8px 圆角，程序会告诉页面） */
+}
+body.theme-light {
+  --blob-alpha: 0.30;
+  --group-bg: rgba(255,255,255,0.62);
+  --group-border: rgba(0,0,0,0.07);
+  --input-bg: rgba(255,255,255,0.92);
+  --input-border: rgba(0,0,0,0.16);
+  --hover: rgba(0,0,0,0.05);
+  --nav-selected: rgba(var(--accent-rgb), 0.14);
+  --toggle-off: rgba(0,0,0,0.20);
+  --danger: #C62828;
+  --text-ctl: #3A3D44;
+  --text-desc: rgba(0,0,0,0.62);
+  --accent-text: #6A3CEB;
+  --accent-fill: #7C4DFF;
+  --danger-fill: #C62828;
+  --menu-bg: #FFFFFF;
+  --plain-card: #FBFBFA;
+}
+
+/* =====================================================================
+   二、整体：背景色块 → 玻璃层 → 边缘折射 → 界面
+   ===================================================================== */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; }
+body {
+  background: var(--bg);
+  color: var(--text-main);
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  user-select: none; -webkit-user-select: none;
+  cursor: default;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; }
+:focus { outline: none; }
+:focus-visible { outline: 2px solid rgba(var(--accent-rgb), 0.95); outline-offset: 2px; border-radius: 8px; }
+
+/* 背后的 3 团色块：缓慢漂移（周期 7～10 秒）。
+   省资源：色块本身就是柔和的径向渐变（等同于用 --blob-blur 模糊过），只移动 transform；
+   用 steps() 每秒只挪 6 步左右（每步不到 1 像素，肉眼看是连续的），无显卡的电脑上也不吃 CPU。 */
+#blobs { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+.blob { position: absolute; border-radius: 50%; opacity: var(--blob-alpha); }
+.blob.b1 { width: 520px; height: 520px; left: -140px; top: -200px;
+  background: radial-gradient(closest-side, var(--blob-1), rgba(124,77,255,0) 100%);
+  animation: drift1 9s steps(54) infinite alternate; }
+.blob.b2 { width: 460px; height: 460px; right: -160px; bottom: -220px;
+  background: radial-gradient(closest-side, var(--blob-2), rgba(46,123,255,0) 100%);
+  animation: drift2 8s steps(48) infinite alternate; }
+.blob.b3 { width: 300px; height: 300px; left: 300px; top: 230px;
+  background: radial-gradient(closest-side, var(--blob-3), rgba(34,211,197,0) 100%);
+  opacity: calc(var(--blob-alpha) * 0.7);
+  animation: drift3 7s steps(42) infinite alternate; }
+@keyframes drift1 { from { transform: translate(0, 0); } to { transform: translate(60px, 40px); } }
+@keyframes drift2 { from { transform: translate(0, 0); } to { transform: translate(-50px, -36px); } }
+@keyframes drift3 { from { transform: translate(0, 0); } to { transform: translate(-40px, 30px) scale(1.08); } }
+
+/* 玻璃层：整个窗口就是一张玻璃卡片 */
+#glass {
+  position: fixed; inset: 0; border-radius: var(--win-radius); pointer-events: none;
+  background:
+    radial-gradient(70% 60% at 0% 0%, rgba(255,255,255,var(--glass-highlight)) 0%, rgba(255,255,255,0) 60%),   /* 左上角柔和镜面高光 */
+    rgba(255,255,255,var(--glass-tint));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+          backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,calc(var(--glass-border) * 0.6)),
+    inset 0 -14px 32px -18px rgba(0,0,0,var(--glass-shadow));     /* 极淡的内阴影 */
+}
+/* 1px 描边：上亮下暗 */
+#rim {
+  position: fixed; inset: 0; border-radius: var(--win-radius); pointer-events: none; padding: 1px;
+  background: linear-gradient(180deg, rgba(255,255,255,var(--glass-border)) 0%, rgba(255,255,255,calc(var(--glass-border) * 0.25)) 45%, rgba(0,0,0,var(--glass-shadow)) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+/* 边缘折射：四条窄带，用 SVG 滤镜（feTurbulence + feDisplacementMap）轻微扭曲背后的画面，越往里越淡，中间完全清晰 */
+.edge { position: fixed; pointer-events: none; z-index: 5;
+  -webkit-backdrop-filter: url(#refract); backdrop-filter: url(#refract); }
+.edge.t { left: 0; right: 0; top: 0; height: var(--edge); -webkit-mask: linear-gradient(180deg, #000, transparent); mask: linear-gradient(180deg, #000, transparent); }
+.edge.b { left: 0; right: 0; bottom: 0; height: var(--edge); -webkit-mask: linear-gradient(0deg, #000, transparent); mask: linear-gradient(0deg, #000, transparent); }
+.edge.l { top: var(--edge); bottom: var(--edge); left: 0; width: var(--edge); -webkit-mask: linear-gradient(90deg, #000, transparent); mask: linear-gradient(90deg, #000, transparent); }
+.edge.r { top: var(--edge); bottom: var(--edge); right: 0; width: var(--edge); -webkit-mask: linear-gradient(270deg, #000, transparent); mask: linear-gradient(270deg, #000, transparent); }
+
+/* 不用折射：壁纸模式下、帧率太低自动降级、关闭玻璃质感、不支持时 */
+body.no-refract .edge { display: none; }
+/* 关闭“玻璃质感”或系统不支持毛玻璃：退回普通半透明卡片（色块停下并隐藏） */
+body.no-glass #blobs { display: none; }
+body.no-glass #glass { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--plain-card); }
+body.no-glass .edge { display: none; }
+
+/* 暂停（窗口不可见、被全屏程序挡住）：所有动画停下 */
+body.paused *, body.paused *::before, body.paused *::after { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) { .blob { animation: none; } }
+
+/* =====================================================================
+   三、布局：左侧导航（约 180px）+ 右侧内容
+   ===================================================================== */
+#ui { position: fixed; inset: 0; display: flex; z-index: 2; transform-origin: 50% 40%; }
+/* 打开：弹性缩放 + 模糊淡入；关闭：反过来 */
+body.opening #ui { animation: springIn 560ms cubic-bezier(0.22, 1.35, 0.36, 1) both; }
+body.closing #ui { animation: springOut 200ms cubic-bezier(0.5, 0, 0.75, 0) both; }
+@keyframes springIn { from { opacity: 0; transform: scale(0.94); filter: blur(10px); } 60% { filter: blur(0); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes springOut { from { opacity: 1; transform: none; filter: none; } to { opacity: 0; transform: scale(0.95); filter: blur(8px); } }
+
+#nav { width: 180px; flex: none; padding: 14px 10px 12px 12px; display: flex; flex-direction: column; gap: 2px;
+  border-right: 1px solid var(--group-border); }
+/* 小预览时钟：直接嵌入时钟页面 index.html（缩小显示），样式永远和真正的时钟一致 */
+#preview { position: relative; width: 156px; height: 88px; margin: 2px 0 12px; border-radius: 10px; overflow: hidden;
+  border: 1px solid var(--group-border); background: var(--bg); flex: none; }
+#preview iframe { position: absolute; left: 0; top: 0; width: 480px; height: 270px; border: 0;
+  transform: scale(0.325); transform-origin: 0 0; pointer-events: none; }
+.nav-item { display: flex; width: 100%; align-items: center; gap: 10px; height: 38px; padding: 0 12px; border-radius: 10px;
+  color: var(--text-ctl); font-size: 14px; text-align: left; transition: background-color 160ms ease, color 160ms ease; }
+.nav-item svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.nav-item:hover { background: var(--hover); color: var(--text-main); }
+.nav-item[aria-selected="true"] { background: var(--nav-selected); color: var(--text-main); font-weight: 600; }
+.nav-item[aria-selected="true"] svg { stroke: var(--accent); }
+#nav .spacer { flex: 1; }
+#tabs-bottom { margin-bottom: 4px; }
+
+/* “关于”页面：居中、简洁，放在一张和其他分组一样的玻璃卡片里 */
+.app-about { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 30px 24px 26px; gap: 0; }
+.app-about .mark { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; margin-bottom: 14px;
+  background: rgba(var(--accent-rgb), 0.16); border: 1px solid rgba(var(--accent-rgb), 0.35); }
+.app-about .mark svg { width: 30px; height: 30px; fill: none; stroke: var(--accent-text); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.app-about h2 { font-size: 22px; font-weight: 600; color: var(--text-main); letter-spacing: 0.04em; margin: 0; }
+.app-about .ver { margin-top: 6px; font-size: 13px; color: var(--text-desc); font-variant-numeric: tabular-nums; }
+.app-about .tagline { margin-top: 14px; font-size: 14px; color: var(--text-ctl); }
+.app-about .author { margin-top: 18px; font-size: 13px; color: var(--text-desc); }
+.app-about .author b { color: var(--text-main); font-weight: 600; margin-left: 6px; }
+.app-about .repo { margin-top: 10px; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 10px; border-radius: 8px;
+  color: var(--text-main); font-size: 13px; word-break: break-all; transition: background-color 150ms ease;
+  /* 下划线画在按钮内边距里（不压在文字上），紫色 */
+  background-image: linear-gradient(rgba(var(--accent-rgb), 0.85), rgba(var(--accent-rgb), 0.85));
+  background-repeat: no-repeat; background-size: calc(100% - 20px) 1px; background-position: 10px calc(100% - 3px); }
+.app-about .repo:hover { background-color: var(--hover); }
+.app-about .repo svg { width: 14px; height: 14px; flex: none; fill: none; stroke: var(--accent-text); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.app-about .credit { margin-top: 18px; font-size: 12px; color: var(--text-ctl); }
+.app-about .hint { margin-top: 4px; font-size: 12px; color: var(--text-ctl); }
+#nav .ver { font-size: 11px; color: var(--text-desc); padding: 0 12px; }
+
+#main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* 顶部：可拖动区域 + 唯一的关闭按钮 */
+#head { height: 52px; flex: none; display: flex; align-items: center; padding: 0 14px 0 24px; }
+#head h1 { font-size: 17px; font-weight: 600; letter-spacing: 0.02em; flex: 1; }
+#close { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.22);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.25);
+  color: var(--text-ctl); transition: background-color 150ms ease, color 150ms ease, transform 150ms ease; }
+body.theme-light #close { background: rgba(255,255,255,0.7); border-color: rgba(0,0,0,0.10); }
+#close svg { width: 12px; height: 12px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+#close:hover { background: rgba(255,255,255,0.24); color: var(--text-main); }
+body.theme-light #close:hover { background: #fff; }
+#close:active { transform: scale(0.92); }
+#close:focus-visible { border-radius: 50%; }
+
+#pages { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 2px 20px 22px 24px; scrollbar-width: thin; scrollbar-color: var(--toggle-off) transparent; }
+#pages::-webkit-scrollbar { width: 8px; }
+#pages::-webkit-scrollbar-thumb { background: var(--toggle-off); border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
+.page { display: none; }
+.page.show { display: block; animation: pageIn 200ms ease-out both; }
+@keyframes pageIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* 分组卡片 */
+.group { background: var(--group-bg); border: 1px solid var(--group-border); border-radius: 14px; margin-bottom: 14px; overflow: hidden; }
+.group-title { font-size: 12px; color: var(--text-desc); letter-spacing: 0.06em; margin: 4px 4px 6px; font-weight: 600; }
+.row { display: flex; align-items: center; gap: 16px; min-height: 58px; padding: 9px 16px; }
+.row + .row { border-top: 1px solid var(--group-border); }
+.lbl { flex: 1; min-width: 0; }
+.name { font-size: 14px; color: var(--text-main); }
+.desc { font-size: 12px; color: var(--text-desc); margin-top: 1px; }
+.err { font-size: 12px; color: var(--danger); margin-top: 3px; display: none; }
+.row.has-err .err { display: block; }
+.row.has-err input.text { border-color: var(--danger); }
+.ctl { flex: none; display: flex; align-items: center; gap: 8px; }
+
+/* 开关：圆角滑块，打开时 --accent，弹簧动画 */
+.toggle { position: relative; width: 44px; height: 26px; border-radius: 13px; background: var(--toggle-off); flex: none;
+  transition: background-color 220ms ease; }
+.toggle::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.3); transition: transform 360ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.toggle[aria-checked="true"] { background: var(--accent); }
+.toggle[aria-checked="true"]::after { transform: translateX(18px); }
+.toggle:focus-visible { border-radius: 13px; }
+
+/* 加减按钮 */
+.stepper { display: flex; align-items: center; height: 32px; border-radius: 9px; background: var(--input-bg); border: 1px solid var(--input-border); }
+.stepper button { width: 32px; height: 30px; font-size: 17px; line-height: 1; color: var(--text-main); border-radius: 8px; }
+.stepper button:hover:not(:disabled) { background: var(--hover); }
+.stepper button:disabled { opacity: 0.35; cursor: default; }
+.stepper .val { min-width: 62px; text-align: center; font-size: 14px; color: var(--text-main); }
+
+/* 分段选择（主题、12/24 小时） */
+.seg { display: flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--input-bg); border: 1px solid var(--input-border); }
+.seg button { height: 26px; padding: 0 14px; border-radius: 7px; font-size: 13px; color: var(--text-ctl); transition: background-color 160ms ease, color 160ms ease; }
+.seg button[aria-checked="true"] { background: var(--accent-fill); color: #fff; font-weight: 600; }
+
+/* 输入框：更浅一层的半透明底 */
+input.text { width: 220px; height: 32px; padding: 0 10px; border-radius: 9px; background: var(--input-bg); border: 1px solid var(--input-border);
+  color: var(--text-main); user-select: text; -webkit-user-select: text; cursor: text; }
+input.text::placeholder { color: var(--text-desc); }
+input.text:focus-visible, input.text:focus { outline: 2px solid rgba(var(--accent-rgb), 0.9); outline-offset: 1px; }
+
+/* 按钮 */
+.btn { height: 34px; padding: 0 16px; border-radius: 10px; background: var(--input-bg); border: 1px solid var(--input-border); color: var(--text-main); font-size: 13px; }
+.btn:hover { background: var(--hover); }
+.btn.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: #fff; font-weight: 600; }
+.btn-row { display: flex; gap: 10px; padding: 12px 16px; }
+.btn-row .btn { flex: 1; }
+
+/* 显示器选择 */
+.opt { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 8px 16px; text-align: left; }
+.opt + .opt { border-top: 1px solid var(--group-border); }
+.opt:hover { background: var(--hover); }
+.opt .dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--toggle-off); flex: none; display: grid; place-items: center; }
+.opt[aria-checked="true"] .dot { border-color: var(--accent); }
+.opt[aria-checked="true"] .dot::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.opt .name { flex: 1; }
+.opt:focus-visible { border-radius: 0; outline-offset: -2px; }
+
+/* 考试列表 */
+.exam-bar { display: flex; align-items: center; gap: 6px; margin: 2px 4px 8px; }
+.exam-bar .title { font-size: 12px; color: var(--text-desc); letter-spacing: 0.06em; font-weight: 600; flex: 1; }
+.datesw { display: flex; align-items: center; gap: 2px; }
+.datesw button.arrow { width: 28px; height: 28px; border-radius: 8px; color: var(--text-ctl); font-size: 16px; }
+.datesw button.arrow:hover { background: var(--hover); color: var(--text-main); }
+.datesw .d { min-width: 128px; text-align: center; font-size: 13px; color: var(--text-main); }
+.datesw .today-btn { font-size: 12px; color: var(--accent-text); padding: 0 6px; height: 26px; border-radius: 7px; }
+.datesw .today-btn:hover { background: var(--hover); }
+.cards { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.card { position: relative; border-radius: 12px; background: var(--group-bg); border: 1px solid var(--group-border);
+  transition: border-color 160ms ease, background-color 160ms ease; }
+.card:not(.editing):hover { background: var(--hover); }
+.card-main { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 52px 12px 16px; text-align: left; border-radius: 12px; }
+.card-main:focus-visible { outline-offset: -2px; border-radius: 12px; }
+.card .subj { font-size: 15px; font-weight: 600; min-width: 84px; }
+.card .time { flex: 1; font-size: 14px; color: var(--text-ctl); }
+.card .tag { font-size: 12px; padding: 2px 10px; border-radius: 999px; background: var(--hover); color: var(--text-ctl); white-space: nowrap; }
+.card.running { border-color: rgba(var(--accent-rgb), 0.85); box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.35) inset; }
+.card.running .tag { background: var(--accent-fill); color: #fff; font-weight: 600; }
+.card.running .card-main { padding-bottom: 20px; }
+.card.ended .card-main { opacity: 0.55; }
+/* 右上角小垃圾桶：鼠标移上去变红 */
+.card .trash { position: absolute; right: 10px; top: 9px; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
+  color: var(--text-desc); transition: color 150ms ease, background-color 150ms ease; }
+.card .trash svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.card .trash:hover, .card .trash:focus-visible { color: var(--danger); background: color-mix(in srgb, var(--danger) 16%, transparent); }
+/* 进行中卡片底部的细进度线：沿用时钟页面的样式（渐变填充 + 末端白色 + 拖尾光晕），更细；最后 N 分钟变琥珀色 */
+.pbar { display: none; position: absolute; left: 16px; right: 52px; bottom: 9px; height: 3px; pointer-events: none; --bar-c: var(--accent); }
+.card.running .pbar { display: block; }
+.card.warn .pbar { --bar-c: var(--warn); }
+.pbar .rail { position: absolute; inset: 0; border-radius: 2px; overflow: hidden; background: var(--input-border); }
+.pbar .fill { position: absolute; top: 0; bottom: 0; left: -100%; width: 100%; border-radius: 0 2px 2px 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--bar-c) 75%, transparent) 0%, var(--bar-c) 80%, color-mix(in srgb, var(--bar-c) 30%, #fff) 97%, #fff 100%);
+  transform: translateX(calc(var(--p, 0) * 100%)); }
+.pbar .glow { position: absolute; top: 50%; left: calc(var(--p, 0) * 100%); width: 56px; height: 16px; margin: -8px 0 0 -48px;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--bar-c) 55%, transparent), transparent); }
+/* 原地编辑 */
+.card.editing { border-color: rgba(var(--accent-rgb), 0.7); padding: 12px 16px 14px; animation: edIn 200ms ease-out both; }
+@keyframes edIn { from { opacity: 0.4; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+.ed-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.ed-title { flex: 1; font-size: 13px; font-weight: 600; color: var(--text-ctl); }
+.ed-collapse { height: 26px; padding: 0 10px; border-radius: 7px; font-size: 12px; color: var(--text-ctl); }
+.ed-collapse:hover { background: var(--hover); color: var(--text-main); }
+.ed-grid { display: grid; grid-template-columns: 180px 1fr 1fr; column-gap: 10px; row-gap: 4px; }
+.ed-grid label { font-size: 12px; color: var(--text-desc); }
+.ed-grid input.text { width: 100%; }
+input.text.bad { border-color: var(--danger); }
+.ed-err { font-size: 12px; color: var(--danger); line-height: 1.4; }
+.ed-err.time { grid-column: 2 / 4; }
+.ed-hint { font-size: 12px; color: var(--text-desc); margin-top: 8px; }
+.ed-foot { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.ed-status { flex: 1; font-size: 12px; color: var(--text-desc); }
+.btn.danger { color: var(--danger); background: var(--menu-bg); }   /* 不透明底：色块飘到后面时红字也清楚 */
+.btn.danger:hover { background: color-mix(in srgb, var(--danger) 14%, transparent); }
+.btn.danger-fill { background: var(--danger-fill); border-color: var(--danger-fill); color: #fff; font-weight: 600; }
+.btn.danger-fill:hover { filter: brightness(1.08); }
+/* “更多”菜单 */
+#exam-list { position: relative; }
+.exam-bar .more { height: 28px; padding: 0 10px; border-radius: 8px; color: var(--text-ctl); font-size: 13px; margin-left: 4px; }
+.exam-bar .more:hover, .exam-bar .more[aria-expanded="true"] { background: var(--hover); color: var(--text-main); }
+.menu { position: absolute; right: 4px; top: 34px; z-index: 30; min-width: 196px; padding: 6px; border-radius: 12px;
+  background: var(--menu-bg); border: 1px solid var(--group-border); box-shadow: 0 12px 32px rgba(0,0,0,calc(var(--glass-shadow) + 0.1)); }
+.menu[hidden] { display: none; }
+.menu button { display: block; width: 100%; height: 34px; padding: 0 12px; border-radius: 8px; text-align: left; font-size: 13px; color: var(--text-main); }
+.menu button:hover, .menu button:focus-visible { background: var(--hover); outline-offset: -2px; }
+.menu button.danger { color: var(--danger); }
+.add-exam { width: 100%; height: 42px; border-radius: 12px; border: 1.5px dashed var(--input-border); color: var(--text-ctl); font-size: 14px; }
+.add-exam:hover { border-color: var(--accent); color: var(--text-main); }
+.note { font-size: 12px; color: var(--text-desc); margin: 8px 4px 14px; }
+.note.accent { color: var(--text-ctl); }
+.empty { padding: 16px; text-align: center; color: var(--text-desc); font-size: 13px; background: var(--group-bg); border: 1px solid var(--group-border); border-radius: 12px; }
+
+.about { padding: 14px 16px; font-size: 13px; color: var(--text-ctl); }
+.about b { color: var(--text-main); font-size: 15px; }
+.about .path { font-size: 12px; color: var(--text-desc); word-break: break-all; margin-top: 4px; user-select: text; -webkit-user-select: text; }
+
+/* 右下角“已保存” */
+#toast { position: fixed; right: 18px; bottom: 16px; z-index: 10; display: flex; align-items: center; gap: 6px;
+  padding: 7px 14px; border-radius: 999px; font-size: 13px; color: var(--text-main);
+  background: var(--group-bg); border: 1px solid var(--group-border);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  box-shadow: 0 6px 18px rgba(0,0,0,calc(var(--glass-shadow) * 0.8));
+  opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity 180ms ease, transform 220ms cubic-bezier(0.34,1.56,0.64,1); }
+#toast.show { opacity: 1; transform: none; }
+#toast svg { width: 14px; height: 14px; stroke: var(--accent); stroke-width: 2.2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+#toast.error { color: var(--danger); }
+#toast.error svg { display: none; }
+body.theme-light #toast { background: rgba(255,255,255,0.9); }
+
+/* 删除后的撤销条（6 秒），在内容区底部居中 */
+#undo { position: fixed; z-index: 25; left: calc(180px + (100% - 180px) / 2); bottom: 16px; display: flex; align-items: center; gap: 14px;
+  padding: 6px 6px 6px 16px; border-radius: 999px; background: var(--menu-bg); border: 1px solid var(--group-border); white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0,0,0,calc(var(--glass-shadow) + 0.05)); font-size: 13px; color: var(--text-main);
+  opacity: 0; visibility: hidden; transform: translate(-50%, 10px);
+  transition: opacity 180ms ease, transform 240ms cubic-bezier(0.34,1.56,0.64,1), visibility 0s linear 240ms; }
+#undo.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition-delay: 0s; }
+#undo button { height: 28px; padding: 0 14px; border-radius: 999px; background: var(--accent-fill); color: #fff; font-weight: 600; font-size: 13px; }
+#undo button:hover { filter: brightness(1.1); }
+/* 确认框 */
+#modal { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(0,0,0,0.45); }
+#modal[hidden] { display: none; }
+#modal .dialog { width: 360px; padding: 20px 20px 16px; border-radius: 16px; background: var(--menu-bg); border: 1px solid var(--group-border);
+  box-shadow: 0 18px 48px rgba(0,0,0,0.45); animation: popIn 240ms cubic-bezier(0.34,1.56,0.64,1) both; }
+#modal .msg { font-size: 15px; font-weight: 600; color: var(--text-main); line-height: 1.5; }
+#modal .sub { font-size: 13px; color: var(--text-ctl); margin-top: 6px; }
+#modal .acts { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+@keyframes popIn { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+</style>
+</head>
+<body class="theme-dark opening">
+<!-- 边缘折射滤镜：噪声纹理（feTurbulence）推动背后画面（feDisplacementMap），幅度很小 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="refract" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feTurbulence id="refract-noise" type="fractalNoise" baseFrequency="0.018 0.026" numOctaves="2" seed="7" result="noise"/>
+    <feDisplacementMap id="refract-map" in="SourceGraphic" in2="noise" scale="5" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+<div id="blobs" aria-hidden="true"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+<div id="glass" aria-hidden="true"></div>
+<div id="rim" aria-hidden="true"></div>
+<div class="edge t" aria-hidden="true"></div><div class="edge b" aria-hidden="true"></div>
+<div class="edge l" aria-hidden="true"></div><div class="edge r" aria-hidden="true"></div>
+
+<div id="ui">
+  <nav id="nav" aria-label="设置分类">
+    <div id="preview" data-drag title="预览（与时钟画面一致）"><iframe id="preview-frame" src="index.html" tabindex="-1" aria-hidden="true"></iframe></div>
+    <div role="tablist" aria-orientation="vertical" id="tabs"></div>
+    <div class="spacer" data-drag></div>
+    <div role="tablist" aria-orientation="vertical" id="tabs-bottom" aria-label="关于"></div>
+    <div class="ver" id="nav-ver"></div>
+  </nav>
+  <main id="main">
+    <header id="head" data-drag>
+      <h1 id="page-title" data-drag>考试</h1>
+      <button id="close" aria-label="关闭设置（Esc）" title="关闭（Esc）">
+        <svg viewBox="0 0 12 12"><path d="M2 2 L10 10 M10 2 L2 10"/></svg>
+      </button>
+    </header>
+    <div id="pages"></div>
+  </main>
+</div>
+<div id="toast" role="status" aria-live="polite"><svg viewBox="0 0 16 16"><path d="M3 8.5 L6.5 12 L13 4.5"/></svg><span id="toast-text">已保存</span></div>
+<div id="undo" role="status" aria-live="polite"><span id="undo-text"></span><button id="undo-btn" title="撤销（Ctrl+Z）">撤销</button></div>
+<div id="modal" hidden><div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="modal-msg" aria-describedby="modal-sub">
+  <div class="msg" id="modal-msg"></div><div class="sub" id="modal-sub"></div>
+  <div class="acts"><button class="btn" id="modal-cancel">取消</button><button class="btn danger-fill" id="modal-ok">删除</button></div>
+</div></div>
+
+<script>
+(() => {
+  "use strict";
+  // =====================================================================
+  // 与主程序通信（WebView2 的 postMessage）。没有主程序时（浏览器测试）什么也不发。
+  // 发给主程序：ready / set{key,value} / drag / closeReady / openFolder{which} / log{text}
+  //             exam{id, op: add|update|delete|restore, exam, orig, exams}（考试卡片的修改）
+  // 主程序发来：init{state,info} / state{state} / saved{key,error} / active{value} / page{page} / close
+  //             examResult{id, op, error, field, exam, removed, count}（先于新列表 state 到达）
+  // =====================================================================
+  const host = (window.chrome && window.chrome.webview) ? window.chrome.webview : null;
+  const send = (obj) => { if (host) host.postMessage(obj); };
+  const $ = (id) => document.getElementById(id);
+
+  let S = {                         // 当前设置（字段名与 Models/SettingsPatch.cs 一致）
+    examTitle: "", roomNo: "", examEnabled: true,
+    theme: "dark", hour12: false, showSeconds: true, fontScale: 1, opacity: 1, topMost: false, effects: true, glassEffect: true,
+    warnMinutes: 15, sound: false, showUpcoming: true, showCountdown: true, autoDeleteExpired: false, nextLeadMinutes: 30, endHoldMinutes: 30,
+    wallpaperMode: false, wallpaperMonitor: "", autoStart: false, exams: []
+  };
+  let INFO = {                      // 程序信息（主程序发来）
+    version: "", settingsPath: "", logPath: "", monitors: [{ key: "", name: "主显示器（默认）" }],
+    wallpaperActive: false, winRadius: 0
+  };
+
+  // =====================================================================
+  // 分类和设置项（每一项归到哪一类，见 PROGRESS.md 3.5，已确认）
+  // type: toggle 开关 / stepper 加减 / seg 分段选择 / text 输入框；自定义块用 custom
+  // =====================================================================
+  const ICONS = {
+    exam: '<path d="M7 3.5h7.5L19 8v12.5H7z"/><path d="M14.5 3.5V8H19"/><path d="M10 12.5h6M10 16h4"/>',
+    appearance: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor" stroke="none" opacity=".35"/><path d="M12 3.5v17"/>',
+    remind: '<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+    wallpaper: '<rect x="3.5" y="4.5" width="17" height="11.5" rx="1.5"/><path d="M9 20h6M12 16v4"/><path d="M6.5 13l3.5-3.5 2.5 2.5 2-2 3 3"/>',
+    about: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2" stroke-width="2.2"/>',
+    general: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M5.6 18.4l1.6-1.6M16.8 7.2l1.6-1.6"/>'
+  };
+  // 考试列表用到的常量（在生成界面之前定义）
+  const SUBJECTS = ["语文", "数学", "英语", "物理", "化学", "生物", "政治", "历史", "地理", "跨学科", "道德与法治"]; // 与 Models/ExamRules.cs 一致
+  const UNDO_MS = 6000;               // 撤销条停留时间
+  let viewDate = null;                // 正在查看的日期 yyyy-MM-dd
+  let ed = null;                      // 正在编辑的卡片（同一时间只有一个）
+  const cardEls = new Map();          // 卡片元素复用（key → 元素），每次刷新不重建，焦点不会丢
+  const ICON_TRASH = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.2h11M6.2 4.2V2.6h3.6v1.6M4 4.2l.7 9.2h6.6l.7-9.2M6.6 6.8v4.4M9.4 6.8v4.4"/></svg>';
+
+  const PAGES = [
+    { id: "exam", title: "考试", blocks: [
+      { title: "考试信息", rows: [
+        { key: "examTitle", type: "text", name: "考试名称", desc: "显示在时钟顶部一行，所有场次共用；可不填", max: 50, ph: "例如：2026年期末考试" },
+        { key: "roomNo", type: "text", name: "考场号", desc: "填数字显示为“第 N 考场”；可不填", max: 20, ph: "例如：12" },
+      ] },
+      { rows: [ { key: "examEnabled", type: "toggle", name: "显示考试信息", desc: "关闭后时钟只显示时间和日期" } ] },
+      { custom: "examList" },
+    ] },
+    { id: "appearance", title: "外观", blocks: [
+      { title: "主题与时间", rows: [
+        { key: "theme", type: "seg", name: "主题", desc: "深色适合投影，浅色适合明亮的教室", options: [["dark", "深色"], ["light", "浅色"]] },
+        { key: "hour12", type: "seg", name: "时间制式", desc: "12 小时制会显示“上午/下午”", options: [[false, "24 小时"], [true, "12 小时"]] },
+        { key: "showSeconds", type: "toggle", name: "显示秒", desc: "秒数用紫色显示在时、分后面" },
+      ] },
+      { title: "窗口", rows: [
+        { key: "fontScale", type: "stepper", name: "字号", desc: "时间会自动铺满窗口，这里在此基础上放大或缩小", min: 0.7, max: 1.3, step: 0.05, fmt: (v) => Math.round(v * 100) + "%" },
+        { key: "opacity", type: "stepper", name: "窗口透明度", desc: "只在窗口模式生效；全屏和壁纸模式始终不透明", min: 0.3, max: 1, step: 0.1, fmt: (v) => Math.round(v * 100) + "%" },
+        { key: "topMost", type: "toggle", name: "窗口置顶", desc: "时钟窗口总在其他窗口上方（仅窗口模式）" },
+      ] },
+      { title: "效果", rows: [
+        { key: "effects", type: "toggle", name: "动态效果", desc: "背景缓慢漂移、冒号呼吸、秒数滚动；旧电脑可关闭省电" },
+        { key: "glassEffect", type: "toggle", name: "玻璃质感", desc: "设置窗口的毛玻璃、边缘折射和漂移色块；关闭后为普通卡片" },
+      ] },
+    ] },
+    { id: "remind", title: "提醒", blocks: [
+      { title: "考试快结束时", rows: [
+        { key: "warnMinutes", type: "stepper", name: "结束前变琥珀色", desc: "最后 N 分钟，剩余时间和进度线变成琥珀色（不弹窗）", min: 0, max: 120, step: 1, fmt: (v) => v + " 分钟" },
+        { key: "sound", type: "toggle", name: "提示音", desc: "进入琥珀色提醒时播放一次轻柔提示音" },
+      ] },
+      { title: "场次之间", rows: [
+        { key: "nextLeadMinutes", type: "stepper", name: "提前显示下一场", desc: "距下一场开考 N 分钟内改为显示“距开考”；0 表示一直显示“考试结束”", min: 0, max: 600, step: 5, fmt: (v) => v + " 分钟" },
+        { key: "endHoldMinutes", type: "stepper", name: "“考试结束”保留", desc: "当天最后一场结束后，“考试结束”继续显示 N 分钟", min: 0, max: 600, step: 5, fmt: (v) => v + " 分钟" },
+        { key: "showUpcoming", type: "toggle", name: "显示今天后续场次", desc: "在时钟画面底部用小字列出今天还没考的场次" },
+        { key: "showCountdown", type: "toggle", name: "显示距下一场考试天数", desc: "今天没有考试时，显示“距下一场考试还有 N 天”" },
+      ] },
+      { title: "整理", rows: [
+        { key: "autoDeleteExpired", type: "toggle", name: "自动删除过期场次", desc: "删除日期早于今天的场次；今天已考完的不删" },
+      ] },
+    ] },
+    { id: "wallpaper", title: "壁纸", blocks: [
+      { rows: [ { key: "wallpaperMode", type: "toggle", name: "动态壁纸模式", desc: "时钟显示在桌面图标后面，不影响任何操作；用右下角托盘图标控制" } ] },
+      { title: "显示在哪块屏幕", custom: "monitors" },
+    ] },
+    { id: "general", title: "通用", blocks: [
+      { rows: [ { key: "autoStart", type: "toggle", name: "开机自启", desc: "开机后自动打开，并恢复上次的窗口模式或壁纸模式" } ] },
+      { title: "文件位置", custom: "about" },
+    ] },
+    // “关于”单独放在导航最下方（bottom），不算在上面 5 个分类里；文字都来自主程序 Models/AppInfo.cs
+    { id: "about", title: "关于", bottom: true, blocks: [ { custom: "appAbout" } ] },
+  ];
+
+  // =====================================================================
+  // 生成界面
+  // =====================================================================
+  const tabs = $("tabs"), pages = $("pages");
+  const rowEls = new Map(); // key → {row, update()}
+  let current = "exam";
+
+  function el(tag, attrs, html) {
+    const e = document.createElement(tag);
+    if (attrs) for (const k in attrs) {
+      if (k === "class") e.className = attrs[k];
+      else if (k.startsWith("on")) e.addEventListener(k.slice(2), attrs[k]);
+      else e.setAttribute(k, attrs[k]);
+    }
+    if (html !== undefined) e.innerHTML = html;
+    return e;
+  }
+
+  for (const p of PAGES) {
+    const b = el("button", { class: "nav-item", role: "tab", id: "tab-" + p.id, "aria-controls": "page-" + p.id, "aria-selected": "false", "data-page": p.id },
+      '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[p.id] + "</svg><span>" + p.title + "</span>");
+    b.addEventListener("click", () => showPage(p.id, true));
+    (p.bottom ? $("tabs-bottom") : tabs).appendChild(b);
+
+    const sec = el("section", { class: "page", id: "page-" + p.id, role: "tabpanel", "aria-labelledby": "tab-" + p.id, "data-page": p.id });
+    for (const blk of p.blocks) {
+      if (blk.custom === "examList") { sec.appendChild(buildExamList()); continue; }
+      if (blk.custom === "appAbout") { const g = el("div", { class: "group" }); g.appendChild(buildAppAbout()); sec.appendChild(g); continue; }
+      if (blk.title) sec.appendChild(el("div", { class: "group-title" }, blk.title));
+      const g = el("div", { class: "group" });
+      if (blk.custom === "monitors") { g.id = "monitors"; g.setAttribute("role", "radiogroup"); g.setAttribute("aria-label", "壁纸显示器"); }
+      else if (blk.custom === "about") g.appendChild(buildAbout());
+      else for (const r of blk.rows) g.appendChild(buildRow(r));
+      sec.appendChild(g);
+    }
+    pages.appendChild(sec);
+  }
+
+  function buildRow(r) {
+    const row = el("div", { class: "row", "data-key": r.key });
+    const lbl = el("div", { class: "lbl" });
+    const nameId = "n-" + r.key;
+    lbl.appendChild(el("div", { class: "name", id: nameId }, r.name));
+    lbl.appendChild(el("div", { class: "desc", id: "d-" + r.key }, r.desc));
+    lbl.appendChild(el("div", { class: "err", id: "e-" + r.key }));
+    row.appendChild(lbl);
+    const ctl = el("div", { class: "ctl" });
+    row.appendChild(ctl);
+    let update;
+    const aria = { "aria-labelledby": nameId, "aria-describedby": "d-" + r.key };
+
+    if (r.type === "toggle") {
+      const t = el("button", Object.assign({ class: "toggle", role: "switch", "aria-checked": "false" }, aria));
+      t.addEventListener("click", () => set(r.key, !S[r.key]));
+      ctl.appendChild(t);
+      update = () => t.setAttribute("aria-checked", String(!!S[r.key]));
+    } else if (r.type === "seg") {
+      const seg = el("div", Object.assign({ class: "seg", role: "radiogroup" }, aria));
+      const btns = r.options.map(([v, text]) => {
+        const b = el("button", { role: "radio", "aria-checked": "false" }, text);
+        b.addEventListener("click", () => set(r.key, v));
+        b.addEventListener("keydown", (e) => {
+          if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+            e.preventDefault();
+            const i = (r.options.findIndex(o => o[0] === v) + (e.key === "ArrowRight" ? 1 : r.options.length - 1)) % r.options.length;
+            set(r.key, r.options[i][0]); btns[i].focus();
+          }
+        });
+        seg.appendChild(b);
+        return b;
+      });
+      ctl.appendChild(seg);
+      update = () => r.options.forEach(([v], i) => {
+        const on = S[r.key] === v;
+        btns[i].setAttribute("aria-checked", String(on));
+        btns[i].tabIndex = on ? 0 : -1;
+      });
+    } else if (r.type === "stepper") {
+      const st = el("div", { class: "stepper" });
+      const minus = el("button", { "aria-label": "减少" + r.name, title: "减少" }, "−");
+      const val = el("div", Object.assign({ class: "val", role: "spinbutton", tabindex: "0", "aria-valuemin": r.min, "aria-valuemax": r.max }, aria));
+      const plus = el("button", { "aria-label": "增加" + r.name, title: "增加" }, "+");
+      const round = (x) => Math.round(x / r.step) * r.step;
+      const bump = (d) => {
+        const next = Math.min(r.max, Math.max(r.min, +(round(S[r.key]) + d * r.step).toFixed(4)));
+        if (next !== S[r.key]) set(r.key, next, 350); // 连续点击时稍等再保存
+      };
+      holdRepeat(minus, () => bump(-1));
+      holdRepeat(plus, () => bump(1));
+      val.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowUp" || e.key === "ArrowRight") { e.preventDefault(); bump(1); }
+        else if (e.key === "ArrowDown" || e.key === "ArrowLeft") { e.preventDefault(); bump(-1); }
+        else if (e.key === "PageUp") { e.preventDefault(); bump(5); }
+        else if (e.key === "PageDown") { e.preventDefault(); bump(-5); }
+      });
+      st.append(minus, val, plus);
+      ctl.appendChild(st);
+      update = () => {
+        const v = S[r.key];
+        val.textContent = r.fmt(v);
+        val.setAttribute("aria-valuenow", v);
+        val.setAttribute("aria-valuetext", r.fmt(v));
+        minus.disabled = v <= r.min + 1e-9;
+        plus.disabled = v >= r.max - 1e-9;
+      };
+    } else if (r.type === "text") {
+      const inp = el("input", Object.assign({ class: "text", type: "text", maxlength: r.max, placeholder: r.ph, spellcheck: "false", autocomplete: "off" }, aria));
+      let timer = 0;
+      const commit = () => { clearTimeout(timer); const v = inp.value.trim(); if (v !== S[r.key]) set(r.key, v); };
+      inp.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(commit, 800); }); // 停止输入 0.8 秒自动保存
+      inp.addEventListener("blur", commit);
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } }); // 回车保存
+      ctl.appendChild(inp);
+      update = () => { if (document.activeElement !== inp) inp.value = S[r.key] || ""; };
+    }
+    rowEls.set(r.key, { row, update });
+    return row;
+  }
+
+  // 按住加减按钮连续调整
+  function holdRepeat(btn, fn) {
+    let t1 = 0, t2 = 0;
+    const stop = () => { clearTimeout(t1); clearInterval(t2); };
+    btn.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || btn.disabled) return;
+      fn();
+      t1 = setTimeout(() => { t2 = setInterval(() => { if (btn.disabled) stop(); else fn(); }, 90); }, 420);
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(ev => btn.addEventListener(ev, stop));
+    btn.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } });
+  }
+
+  // ---------- “关于”页面 ----------
+  // 不联网、不检查更新；点项目地址只是请主程序用系统默认浏览器打开（openRepo），网址由主程序决定
+  function buildAppAbout() {
+    const box = el("div", { class: "app-about", id: "app-about" });
+    box.appendChild(el("div", { class: "mark", "aria-hidden": "true" },
+      '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.2V13l2.6 1.6"/><path d="M9.5 3.5h5"/></svg>'));
+    box.appendChild(el("h2", { id: "about-name" }));
+    box.appendChild(el("div", { class: "ver", id: "about-ver" }));
+    box.appendChild(el("p", { class: "tagline", id: "about-tagline" }));
+    box.appendChild(el("div", { class: "author", id: "about-author" }));
+    const repo = el("button", { class: "repo", id: "about-repo", type: "button" });
+    repo.addEventListener("click", () => send({ type: "openRepo" }));
+    box.appendChild(repo);
+    box.appendChild(el("div", { class: "hint", id: "about-hint" }, "点击用系统默认浏览器打开"));
+    box.appendChild(el("div", { class: "credit", id: "about-credit" }));
+    return box;
+  }
+
+  function renderAppAbout() {
+    const a = INFO.about || {};
+    $("about-name").textContent = a.name || "";
+    $("about-ver").textContent = a.version ? "版本 v" + a.version : "";
+    $("about-tagline").textContent = a.tagline || "";
+    $("about-author").innerHTML = a.author ? "作者<b>" + esc(a.author) + "</b>" : "";
+    const repo = $("about-repo");
+    repo.innerHTML = a.repoUrl ? '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v3.5a.5.5 0 0 1-.5.5H3a.5.5 0 0 1-.5-.5V5a.5.5 0 0 1 .5-.5h3.5"/></svg><span>' + esc(a.repoUrl) + "</span>" : "";
+    repo.hidden = !a.repoUrl;
+    $("about-hint").hidden = !a.repoUrl;
+    repo.setAttribute("aria-label", "项目地址：" + (a.repoUrl || "") + "（用系统默认浏览器打开）");
+    repo.title = "用系统默认浏览器打开";
+    $("about-credit").textContent = a.credit || "";
+  }
+
+  function buildAbout() {
+    const box = el("div");
+    box.appendChild(el("div", { class: "about", id: "about" }));
+    const btns = el("div", { class: "btn-row" });
+    btns.appendChild(el("button", { class: "btn", id: "open-settings-dir", onclick: () => send({ type: "openFolder", which: "settings" }) }, "打开设置文件夹"));
+    btns.appendChild(el("button", { class: "btn", id: "open-log-dir", onclick: () => send({ type: "openFolder", which: "logs" }) }, "打开日志文件夹"));
+    box.appendChild(btns);
+    return box;
+  }
+
+  // ---------- 考试列表：卡片、原地编辑、删除（6 秒内可撤销）、批量清理 ----------
+  // 所有修改都发给主程序（type: "exam"），由 C# 的 ExamRules 校验后保存，结果（examResult）先回来，新列表（state）随后推送。
+
+  function buildExamList() {
+    const wrap = el("div", { id: "exam-list" });
+    const bar = el("div", { class: "exam-bar" });
+    bar.appendChild(el("div", { class: "title" }, "考试场次"));
+    const sw = el("div", { class: "datesw" });
+    sw.appendChild(el("button", { class: "arrow", id: "date-prev", "aria-label": "前一天", title: "前一天", onclick: () => moveDate(-1) }, "‹"));
+    sw.appendChild(el("div", { class: "d", id: "date-label", "aria-live": "polite" }));
+    sw.appendChild(el("button", { class: "arrow", id: "date-next", "aria-label": "后一天", title: "后一天", onclick: () => moveDate(1) }, "›"));
+    sw.appendChild(el("button", { class: "today-btn", id: "date-today", onclick: () => { closeEditor(false); viewDate = todayKey(); renderExams(); } }, "回到今天"));
+    bar.appendChild(sw);
+    bar.appendChild(el("button", { class: "more", id: "exam-more", "aria-haspopup": "menu", "aria-expanded": "false", "aria-controls": "exam-menu", title: "更多操作", onclick: () => toggleMenu() }, "更多 ⋯"));
+    wrap.appendChild(bar);
+    const menu = el("div", { class: "menu", id: "exam-menu", role: "menu", "aria-label": "更多操作", hidden: "" });
+    menu.appendChild(el("button", { role: "menuitem", id: "menu-del-ended", tabindex: "-1", title: "包括以前日期的考试", onclick: () => { closeMenu(); deleteEnded(); } }, "删除已结束的考试"));
+    menu.appendChild(el("button", { role: "menuitem", class: "danger", id: "menu-clear-today", tabindex: "-1", onclick: () => { closeMenu(); clearToday(); } }, "清空今天所有考试"));
+    menu.addEventListener("keydown", menuKeys);
+    wrap.appendChild(menu);
+    wrap.appendChild(el("div", { class: "cards", id: "cards", role: "list", "aria-label": "考试场次" }));
+    wrap.appendChild(el("button", { class: "add-exam", id: "add-exam", onclick: () => openEditor(null) }, "＋ 添加考试"));
+    wrap.appendChild(el("p", { class: "note", id: "exam-summary" }));
+    wrap.appendChild(el("p", { class: "note" }, "点卡片直接修改，改完自动保存；点垃圾桶或按 Delete 键删除，6 秒内可以撤销。"));
+    const dl = el("datalist", { id: "subject-list" });
+    SUBJECTS.forEach(x => dl.appendChild(el("option", { value: x })));
+    wrap.appendChild(dl);
+    return wrap;
+  }
+
+  const pad = (n) => (n < 10 ? "0" : "") + n;
+  const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
+  function keyOf(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function todayKey() { return keyOf(new Date()); }
+  function parseKey(k) { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); }
+  function hm(s) { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ""); return m ? (+m[1]) * 60 + (+m[2]) : null; }
+  const fmtHM = (n) => pad(Math.floor(n / 60)) + ":" + pad(n % 60);
+  function dateText(k) { const d = parseKey(k); return (d.getMonth() + 1) + "月" + d.getDate() + "日"; }
+  const kOf = (e) => [e.date, e.subject, e.start, e.end].join("|");
+  function moveDate(n) { closeEditor(false); const d = parseKey(viewDate || todayKey()); d.setDate(d.getDate() + n); viewDate = keyOf(d); renderExams(); }
+  // 时间写法规范化（与 Models/ExamEditor.cs 的 NormalizeTime 相同）：9:00、900、0900、9：00 → 09:00
+  function normTime(v) {
+    const raw = String(v || "").trim();
+    let t = raw.replace(/：/g, ":").replace(/\./g, ":");
+    if (/^\d{3,4}$/.test(t)) t = t.slice(0, -2) + ":" + t.slice(-2);
+    else if (/^\d{1,2}$/.test(t)) t += ":00";
+    const m = /^(\d{1,2}):(\d{2})$/.exec(t);
+    return m && +m[1] <= 23 && +m[2] <= 59 ? pad(+m[1]) + ":" + m[2] : raw;
+  }
+
+  // 状态：upcoming 未开始 / running 进行中（含最后 N 分钟）/ ended 已结束
+  function examState(e, now) {
+    const today = keyOf(now), t = now.getHours() * 60 + now.getMinutes(), s = hm(e.start), en = hm(e.end);
+    if (e.date < today) return "ended";
+    if (e.date > today || s === null || t < s) return "upcoming";
+    return en !== null && t < en ? "running" : "ended";
+  }
+  const nowSec = (now) => now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+
+  function renderExams() {
+    const now = new Date(), today = keyOf(now);
+    if (!viewDate) viewDate = today;
+    const d = parseKey(viewDate);
+    const diff = Math.round((d - parseKey(today)) / 86400000);
+    const rel = diff === 0 ? " · 今天" : diff === 1 ? " · 明天" : diff === -1 ? " · 昨天" : "";
+    $("date-label").textContent = (d.getMonth() + 1) + "月" + d.getDate() + "日 星期" + WEEK[d.getDay()] + rel;
+    $("date-today").style.visibility = diff === 0 ? "hidden" : "visible";
+    const all = S.exams || [];
+    // 正在编辑的那场在别处被删掉了：收起编辑框
+    if (ed && ed.orig && !ed.busy && !all.some(x => kOf(x) === kOf(ed.orig))) { ed = null; toast("这场考试已在别处被修改或删除", true); }
+    const list = all.filter(e => e.date === viewDate).sort((a, b) => (hm(a.start) || 0) - (hm(b.start) || 0));
+    const nodes = [], used = new Set();
+    for (const e of list) {
+      if (ed && ed.orig && kOf(e) === kOf(ed.orig)) { nodes.push(ed.el); continue; }
+      const k = kOf(e);
+      used.add(k);
+      let c = cardEls.get(k);
+      if (!c) { c = makeCard(); cardEls.set(k, c); }
+      fillCard(c, e, now);
+      nodes.push(c);
+    }
+    if (ed && !ed.orig) nodes.push(ed.el); // 新添加的放在最后
+    for (const k of [...cardEls.keys()]) if (!used.has(k)) cardEls.delete(k);
+    if (!nodes.length) nodes.push(el("div", { class: "empty", role: "listitem" }, diff === 0 ? "今天没有安排考试" : "这一天没有安排考试"));
+    syncChildren($("cards"), nodes);
+
+    const todayN = all.filter(e => e.date === today).length;
+    let sum = "共 " + all.length + " 场，今天 " + todayN + " 场。";
+    if (all.length && !todayN) {
+      const nx = all.filter(e => e.date > today).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (hm(a.start) || 0) - (hm(b.start) || 0))[0];
+      sum += nx ? "今天没有考试，时钟只显示时间和日期；最近一场在 " + nx.date + "：" + nx.subject + " " + nx.start + "–" + nx.end + "。" : "今天没有考试，时钟只显示时间和日期。";
+    } else if (all.length && !S.examEnabled) sum += "“显示考试信息”已关闭，时钟只显示时间和日期。";
+    $("exam-summary").textContent = sum;
+  }
+
+  // 只移动需要移动的元素；如果焦点所在的元素被挪动过，把焦点和光标位置放回去
+  function syncChildren(box, nodes) {
+    const fa = document.activeElement;
+    const sel = fa && fa.tagName === "INPUT" ? [fa.selectionStart, fa.selectionEnd] : null;
+    for (const ch of [...box.children]) if (!nodes.includes(ch)) ch.remove();
+    nodes.forEach((n, i) => { if (box.children[i] !== n) box.insertBefore(n, box.children[i] || null); });
+    if (fa && fa !== document.activeElement && fa.isConnected && box.contains(fa)) {
+      fa.focus({ preventScroll: true });
+      if (sel) try { fa.setSelectionRange(sel[0], sel[1]); } catch (e) { }
+    }
+  }
+
+  function makeCard() {
+    const c = el("div", { class: "card", role: "listitem" });
+    const main = el("button", { class: "card-main", "aria-expanded": "false" });
+    main.append(el("span", { class: "subj" }), el("span", { class: "time num" }), el("span", { class: "tag" }));
+    const trash = el("button", { class: "trash", title: "删除" }, ICON_TRASH);
+    const pb = el("div", { class: "pbar", "aria-hidden": "true" }, '<div class="rail"><div class="fill"></div></div><div class="glow"></div>');
+    c.append(main, trash, pb);
+    main.addEventListener("click", () => openEditor(c._exam));
+    main.addEventListener("keydown", (ev) => { if (ev.key === "Delete") { ev.preventDefault(); requestDelete(c._exam); } });
+    trash.addEventListener("click", () => requestDelete(c._exam));
+    return c;
+  }
+  function fillCard(c, e, now) {
+    c._exam = e;
+    const st = examState(e, now);
+    const warn = st === "running" && hm(e.end) * 60 - nowSec(now) <= (S.warnMinutes || 0) * 60;
+    c.className = "card " + st + (warn ? " warn" : "");
+    const tag = st === "running" ? "进行中" : st === "ended" ? "已结束" : e.start + " 开考";
+    const main = c.firstChild, [subj, time, tg] = main.children;
+    subj.textContent = e.subject;
+    time.textContent = e.start + " – " + e.end;
+    tg.textContent = tag;
+    main.setAttribute("aria-label", e.subject + " " + e.start + " 到 " + e.end + "，" + tag + "。按回车修改，按 Delete 删除");
+    c.children[1].setAttribute("aria-label", "删除 " + e.subject);
+    if (st === "running") {
+      const s = hm(e.start) * 60, en = hm(e.end) * 60;
+      c.style.setProperty("--p", Math.min(1, Math.max(0, (nowSec(now) - s) / (en - s))).toFixed(4));
+    } else c.style.removeProperty("--p");
+  }
+
+  // ---------- 原地编辑 ----------
+  function openEditor(exam) {
+    if (ed && exam && ed.orig && kOf(ed.orig) === kOf(exam)) return;
+    closeEditor(false);
+    closeMenu();
+    const isNew = !exam, date = isNew ? viewDate : exam.date;
+    let start = "", end = "";
+    if (isNew) { // 默认接在当天最后一场后面（没有就 09:00），时长 2 小时
+      const ends = (S.exams || []).filter(x => x.date === date).map(x => hm(x.end)).filter(x => x !== null);
+      const s0 = ends.length ? Math.max(...ends) : 9 * 60;
+      if (s0 <= 23 * 60 + 54) { start = fmtHM(s0); end = fmtHM(Math.min(s0 + 120, 23 * 60 + 59)); }
+    }
+    const box = el("div", { class: "card editing", role: "listitem" },
+      '<div class="ed-head"><span class="ed-title"></span><button class="ed-collapse" type="button" title="收起（Esc）">收起</button></div>' +
+      '<div class="ed-grid"><label for="ed-subj">科目</label><label for="ed-start">开始</label><label for="ed-end">结束</label>' +
+      '<input class="text" id="ed-subj" list="subject-list" maxlength="20" autocomplete="off" spellcheck="false" placeholder="选择或输入，例如 数学" aria-describedby="ed-err-s">' +
+      '<input class="text num" id="ed-start" maxlength="5" inputmode="numeric" autocomplete="off" placeholder="09:00" aria-describedby="ed-err-t ed-hint">' +
+      '<input class="text num" id="ed-end" maxlength="5" inputmode="numeric" autocomplete="off" placeholder="11:00" aria-describedby="ed-err-t ed-hint">' +
+      '<div class="ed-err" id="ed-err-s" role="alert"></div><div class="ed-err time" id="ed-err-t" role="alert"></div></div>' +
+      '<div class="ed-hint" id="ed-hint">时间用 24 小时制，例如 14:30（也可以只打 1430）；离开输入框或按回车就自动保存。</div>' +
+      '<div class="ed-foot"><span class="ed-status" aria-live="polite"></span><button class="btn danger ed-del" type="button">删除这场考试</button></div>');
+    const q = (x) => box.querySelector(x);
+    const me = { el: box, orig: exam ? Object.assign({}, exam) : null, date, subj: q("#ed-subj"), start: q("#ed-start"), end: q("#ed-end"),
+      errS: q("#ed-err-s"), errT: q("#ed-err-t"), status: q(".ed-status"), title: q(".ed-title"), del: q(".ed-del"), busy: false, again: false };
+    me.title.textContent = (isNew ? "添加考试 · " : "修改考试 · ") + dateText(date);
+    me.subj.value = exam ? exam.subject : "";
+    me.start.value = exam ? exam.start : start;
+    me.end.value = exam ? exam.end : end;
+    me.del.hidden = isNew;
+    q(".ed-collapse").addEventListener("click", () => closeEditor(true));
+    me.del.addEventListener("click", () => { if (me.orig) requestDelete(me.orig); });
+    for (const inp of [me.subj, me.start, me.end]) {
+      inp.addEventListener("change", () => commitEditor(me));
+      inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); commitEditor(me); } });
+    }
+    for (const inp of [me.start, me.end]) inp.addEventListener("blur", () => { const v = normTime(inp.value); if (v !== inp.value) inp.value = v; });
+    ed = me;
+    renderExams();
+    me.subj.focus({ preventScroll: true });
+    box.scrollIntoView({ block: "nearest" });
+  }
+
+  function edValues(me) { return { date: me.date, subject: me.subj.value.trim(), start: normTime(me.start.value), end: normTime(me.end.value) }; }
+  function showEdErr(me, msg, field) {
+    const subj = !!msg && field === "subject", time = !!msg && field !== "subject";
+    me.errS.textContent = subj ? msg : "";
+    me.errT.textContent = time ? msg : "";
+    me.subj.classList.toggle("bad", subj);
+    me.start.classList.toggle("bad", time);
+    me.end.classList.toggle("bad", time);
+  }
+  // 保存编辑框里的内容（失焦、回车、选了科目、收起时调用）
+  function commitEditor(me) {
+    if (!me) return;
+    const v = edValues(me);
+    if (me.busy) { me.again = true; return; }
+    if (me.orig && kOf(v) === kOf(me.orig)) { showEdErr(me, null); me.failed = null; return; }
+    if (!me.orig && !v.subject) return; // 新添加的还没填科目：先不保存
+    if (me.failed === kOf(v)) return;   // 和刚才被拒绝的内容一样：提示已经在了，不重复发送
+    me.busy = true;
+    me.status.textContent = "正在保存…";
+    const wasNew = !me.orig;
+    examOp(me.orig ? { op: "update", orig: me.orig, exam: v } : { op: "add", exam: v }, (r) => {
+      me.busy = false;
+      if (r.error) {
+        me.failed = kOf(v);
+        showEdErr(me, r.error, r.field);
+        me.status.textContent = "没有保存";
+        if (ed !== me) toast("没有保存：" + r.error, true);
+      } else if (r.exam) {
+        showEdErr(me, null);
+        me.failed = null;
+        me.orig = r.exam;
+        for (const [inp, key] of [[me.subj, "subject"], [me.start, "start"], [me.end, "end"]])
+          if ((key === "subject" ? inp.value.trim() : normTime(inp.value)) === r.exam[key]) inp.value = r.exam[key];
+        me.title.textContent = "修改考试 · " + dateText(me.date);
+        me.del.hidden = false;
+        me.status.textContent = "已保存";
+        toast(wasNew && r.exam.date !== todayKey() ? "已保存。这场在 " + dateText(r.exam.date) + "，到那天时钟才会显示" : "已保存");
+      }
+      if (me.again) { me.again = false; commitEditor(me); }
+    });
+  }
+  function closeEditor(focusBack) {
+    if (!ed) return;
+    const me = ed;
+    const v = edValues(me);
+    if (me.failed && me.failed === kOf(v)) toast("有错误的修改没有保存", true);
+    else if (!me.busy && !(me.orig && kOf(v) === kOf(me.orig)) && (me.orig || v.subject)) commitEditor(me); // 还没保存的先保存
+    ed = null;
+    renderExams();
+    if (focusBack) {
+      const c = me.orig && cardEls.get(kOf(me.orig));
+      (c ? c.querySelector(".card-main") : $("add-exam")).focus({ preventScroll: true });
+    }
+  }
+
+  // ---------- 删除、撤销、批量清理 ----------
+  let reqSeq = 0;
+  const reqs = new Map();
+  function examOp(msg, cb) { const id = ++reqSeq; reqs.set(id, cb); send(Object.assign({ type: "exam", id }, msg)); }
+  function onExamResult(m) { const cb = reqs.get(m.id); reqs.delete(m.id); if (cb) cb(m); }
+
+  async function requestDelete(exam) {
+    if (!exam) return;
+    closeMenu();
+    if (examState(exam, new Date()) === "running" &&
+        !(await confirmBox("这场考试正在进行，确定删除吗？", "「" + exam.subject + " " + exam.start + "–" + exam.end + "」删除后时钟立即不再显示它，6 秒内可以撤销。", "删除"))) return;
+    // 删除后焦点移到下一张卡片（没有就移到“添加考试”）
+    const list = (S.exams || []).filter(x => x.date === exam.date).sort((a, b) => (hm(a.start) || 0) - (hm(b.start) || 0));
+    const i = list.findIndex(x => kOf(x) === kOf(exam)), next = list[i + 1] || list[i - 1];
+    if (ed && ed.orig && kOf(ed.orig) === kOf(exam)) ed = null; // 正在编辑的就是它：编辑框直接去掉
+    examOp({ op: "delete", exams: [exam] }, (r) => {
+      if (r.error) { toast("没有删除：" + r.error, true); return; }
+      if (r.count) showUndo("已删除「" + exam.subject + "」", r.removed);
+      setTimeout(() => {
+        const c = next && cardEls.get(kOf(next));
+        (c ? c.querySelector(".card-main") : $("add-exam")).focus({ preventScroll: true });
+      }, 0);
+    });
+  }
+  function deleteEnded() {
+    const now = new Date(), list = (S.exams || []).filter(e => examState(e, now) === "ended");
+    if (!list.length) { toast("没有已结束的考试"); return; }
+    deleteMany(list, "已删除 " + list.length + " 场已结束的考试");
+  }
+  async function clearToday() {
+    const now = new Date(), today = keyOf(now), list = (S.exams || []).filter(e => e.date === today);
+    if (!list.length) { toast("今天没有考试"); return; }
+    const running = list.some(e => examState(e, now) === "running");
+    const ok = await confirmBox("将删除今天（" + dateText(today) + "）的 " + list.length + " 场考试，确定吗？",
+      (running ? "其中有一场正在进行。" : "") + "删除后 6 秒内可以撤销。", "删除 " + list.length + " 场");
+    if (!ok) { $("exam-more").focus(); return; }
+    deleteMany(list, "已清空今天的 " + list.length + " 场考试");
+  }
+  function deleteMany(list, text) {
+    if (ed && ed.orig && list.some(x => kOf(x) === kOf(ed.orig))) ed = null;
+    examOp({ op: "delete", exams: list }, (r) => {
+      if (r.error) toast("没有删除：" + r.error, true);
+      else if (r.count) { showUndo(text, r.removed); $("add-exam").focus({ preventScroll: true }); }
+    });
+  }
+
+  // 撤销条：6 秒内点“撤销”（或 Ctrl+Z）把删掉的放回原位置；再删别的，撤销条换成最新的一次
+  let undoItems = null, undoTimer = 0;
+  function showUndo(text, items) {
+    undoItems = items;
+    $("undo-text").textContent = text;
+    $("toast").classList.remove("show");
+    $("undo").classList.add("show");
+    clearTimeout(undoTimer);
+    undoTimer = setTimeout(hideUndo, UNDO_MS);
+  }
+  function hideUndo() { clearTimeout(undoTimer); undoItems = null; $("undo").classList.remove("show"); }
+  function doUndo() {
+    if (!undoItems) return;
+    const items = undoItems;
+    hideUndo();
+    examOp({ op: "restore", exams: items }, (r) => {
+      if (r.error) toast(r.error, true);
+      else toast(r.count > 1 ? "已恢复 " + r.count + " 场考试" : "已恢复");
+    });
+  }
+  $("undo-btn").addEventListener("click", doUndo);
+
+  // 确认框（窗口内，不弹系统对话框）
+  let modalResolve = null;
+  function confirmBox(msg, sub, okText) {
+    return new Promise((res) => {
+      if (modalResolve) modalResolve(false);
+      const back = document.activeElement;
+      $("modal-msg").textContent = msg;
+      $("modal-sub").textContent = sub || "";
+      $("modal-ok").textContent = okText || "确定";
+      $("modal").hidden = false;
+      modalResolve = (v) => { modalResolve = null; $("modal").hidden = true; if (!v && back && back.isConnected) back.focus({ preventScroll: true }); res(v); };
+      $("modal-cancel").focus(); // 默认焦点在“取消”上，误按回车不会删除
+    });
+  }
+  $("modal-cancel").addEventListener("click", () => modalResolve && modalResolve(false));
+  $("modal-ok").addEventListener("click", () => modalResolve && modalResolve(true));
+  $("modal").addEventListener("mousedown", (e) => { if (e.target.id === "modal" && modalResolve) modalResolve(false); });
+
+  // “更多”菜单
+  function toggleMenu() { if ($("exam-menu").hidden) openMenu(); else closeMenu(true); }
+  function openMenu() { $("exam-menu").hidden = false; $("exam-more").setAttribute("aria-expanded", "true"); $("exam-menu").querySelector("button").focus(); }
+  function closeMenu(focusBack) {
+    const m = $("exam-menu");
+    if (!m || m.hidden) return;
+    m.hidden = true;
+    $("exam-more").setAttribute("aria-expanded", "false");
+    if (focusBack) $("exam-more").focus();
+  }
+  function menuKeys(e) {
+    const items = [...$("exam-menu").querySelectorAll("button")], i = items.indexOf(document.activeElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus(); }
+    else if (e.key === "Tab") { e.preventDefault(); closeMenu(true); }
+  }
+  document.addEventListener("mousedown", (e) => { if (!e.target.closest("#exam-menu, #exam-more")) closeMenu(); }, true);
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+
+  function renderMonitors() {
+    const g = $("monitors");
+    g.textContent = "";
+    const keys = INFO.monitors.map(m => m.key);
+    const sel = keys.includes(S.wallpaperMonitor) ? S.wallpaperMonitor : "";
+    INFO.monitors.forEach((m) => {
+      const on = m.key === sel;
+      const b = el("button", { class: "opt", role: "radio", "aria-checked": String(on), tabindex: on ? "0" : "-1", "data-monitor": m.key },
+        '<span class="dot"></span><span class="name">' + esc(m.name) + "</span>");
+      b.addEventListener("click", () => set("wallpaperMonitor", m.key));
+      b.addEventListener("keydown", (e) => {
+        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+        e.preventDefault();
+        const i = (keys.indexOf(m.key) + (e.key === "ArrowDown" ? 1 : keys.length - 1)) % keys.length;
+        set("wallpaperMonitor", keys[i]);
+        requestAnimationFrame(() => g.querySelector('[data-monitor="' + CSS.escape(keys[i]) + '"]')?.focus());
+      });
+      g.appendChild(b);
+    });
+  }
+
+  function renderAbout() {
+    $("about").innerHTML = '<div class="path">设置文件：' + esc(INFO.settingsPath || "—") + "</div>" +
+      '<div class="path">日志文件夹：' + esc(INFO.logPath || "—") + "</div>";
+    $("nav-ver").textContent = INFO.version ? "v" + INFO.version : "";
+    renderAppAbout();
+  }
+
+  // =====================================================================
+  // 显示 / 切换分类
+  // =====================================================================
+  function showPage(id, focusTab) {
+    if (!PAGES.some(p => p.id === id)) id = "exam";
+    current = id;
+    for (const p of PAGES) {
+      const on = p.id === id;
+      const t = $("tab-" + p.id);
+      t.setAttribute("aria-selected", String(on));
+      // 两组导航各留一个能用 Tab 键进入的按钮：上面 5 个分类里是当前分类（在“关于”页时是第一个），下面的“关于”一直可以
+      t.tabIndex = (on || p.bottom || (id === "about" && p === PAGES[0])) ? 0 : -1;
+      $("page-" + p.id).classList.toggle("show", on);
+    }
+    $("page-title").textContent = PAGES.find(p => p.id === id).title;
+    $("pages").scrollTop = 0;
+    if (focusTab) $("tab-" + id).focus({ preventScroll: true });
+  }
+  const onTabKey = (e) => {
+    const i = PAGES.findIndex(p => p.id === current);
+    let j = -1;
+    if (e.key === "ArrowDown") j = (i + 1) % PAGES.length;
+    else if (e.key === "ArrowUp") j = (i + PAGES.length - 1) % PAGES.length;
+    else if (e.key === "Home") j = 0;
+    else if (e.key === "End") j = PAGES.length - 1;
+    if (j >= 0) { e.preventDefault(); showPage(PAGES[j].id, true); }
+  };
+  tabs.addEventListener("keydown", onTabKey);
+  $("tabs-bottom").addEventListener("keydown", onTabKey);
+
+  function renderAll() {
+    document.body.classList.toggle("theme-light", S.theme === "light");
+    document.body.classList.toggle("theme-dark", S.theme !== "light");
+    document.documentElement.style.setProperty("--win-radius", (INFO.winRadius || 0) + "px");
+    for (const [, r] of rowEls) r.update();
+    // 壁纸模式的开关以“实际是否在壁纸模式”为准
+    renderMonitors();
+    renderAbout();
+    renderExams();
+    applyGlass();
+    previewConfig();
+  }
+
+  // =====================================================================
+  // 修改一项：立即在界面上生效，发给主程序保存；主程序回复后右下角提示“已保存”
+  // =====================================================================
+  const pendingTimers = new Map();
+  function set(key, value, delay) {
+    S[key] = value;
+    const r = rowEls.get(key);
+    if (r) { r.row.classList.remove("has-err"); r.update(); }
+    if (key === "theme" || key === "glassEffect" || key === "hour12" || key === "showSeconds" || key === "effects") renderAll();
+    if (key === "wallpaperMonitor") renderMonitors();
+    if (key === "examEnabled") renderExams();
+    clearTimeout(pendingTimers.get(key));
+    const go = () => { pendingTimers.delete(key); send({ type: "set", key, value }); if (!host) onSaved({ key }); };
+    if (delay) pendingTimers.set(key, setTimeout(go, delay)); else go();
+  }
+  function flushPending() { for (const [key, t] of pendingTimers) { clearTimeout(t); send({ type: "set", key, value: S[key] }); } pendingTimers.clear(); }
+
+  let toastTimer = 0;
+  function toast(text, isError) {
+    const t = $("toast");
+    $("toast-text").textContent = text;
+    t.classList.toggle("error", !!isError);
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), isError ? 3200 : 1400);
+  }
+  function onSaved(m) {
+    if (m.error) {
+      const r = rowEls.get(m.key);
+      if (r) { $("e-" + m.key).textContent = m.error; r.row.classList.add("has-err"); }
+      toast("没有保存：" + m.error, true);
+    } else toast("已保存");
+    if (m.state) applyState(m.state, m.info);
+  }
+  function applyState(state, info) {
+    if (state) {
+      const keep = {};
+      for (const k of pendingTimers.keys()) keep[k] = S[k]; // 还没发出去的修改以界面上的为准
+      S = Object.assign({}, S, state, keep);
+    }
+    if (info) INFO = Object.assign({}, INFO, info);
+    // 主程序的“是否真的在壁纸模式”优先
+    if (info && typeof info.wallpaperActive === "boolean") S.wallpaperMode = info.wallpaperActive;
+    renderAll();
+  }
+
+  // =====================================================================
+  // 玻璃质感、边缘折射（≤ 30fps）、自动降级、暂停
+  // =====================================================================
+  // 折射动画帧率上限。要求是 ≤ 30fps；实测（无显卡、软件渲染的测试机）30fps 时设置窗口约占 80% 单核，
+  // 15fps 约 53%，肉眼几乎看不出区别，所以取 15。流动速度按时间算，与帧率无关。
+  const REFRACT_FPS = 15;
+  const supportsGlass = !!(window.CSS && (CSS.supports("backdrop-filter", "blur(2px)") || CSS.supports("-webkit-backdrop-filter", "blur(2px)")));
+  let active = true, degraded = false, rafId = 0, lastFrame = 0, phase = 0;
+  const noise = $("refract-noise");
+  window.__refract = { frames: 0, running: false, degraded: false }; // 供测试读取
+
+  function refractWanted() {
+    return active && !document.hidden && supportsGlass && S.glassEffect && !INFO.wallpaperActive && !degraded &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+  function applyGlass() {
+    const glass = supportsGlass && S.glassEffect;
+    document.body.classList.toggle("no-glass", !glass);
+    document.body.classList.toggle("no-refract", !refractWanted());
+    if (refractWanted()) startRefract(); else stopRefract();
+  }
+  // 帧率监控：连续 3 秒平均低于 12 帧（电脑太忙或不支持），自动退回普通毛玻璃，不报错
+  let monStart = 0, monFrames = 0;
+  function tick(t) {
+    rafId = requestAnimationFrame(tick);
+    if (!monStart) monStart = t;
+    monFrames++;
+    if (t - monStart >= 3000) {
+      const fps = monFrames * 1000 / (t - monStart);
+      monStart = t; monFrames = 0;
+      if (fps < 12) { degraded = true; window.__refract.degraded = true; send({ type: "log", text: "设置窗口帧率过低（" + fps.toFixed(1) + " fps），自动关闭边缘折射" }); applyGlass(); return; }
+    }
+    if (t - lastFrame < 1000 / REFRACT_FPS - 2) return; // 限制帧率
+    lastFrame = t;
+    phase = t * 0.00036;                                  // 约 17 秒一个来回
+    // 噪声纹理的频率缓慢起伏，折射纹路像水一样慢慢流动（幅度很小）
+    noise.setAttribute("baseFrequency", (0.018 + 0.003 * Math.sin(phase)).toFixed(5) + " " + (0.026 + 0.003 * Math.cos(phase * 0.8)).toFixed(5));
+    window.__refract.frames++;
+  }
+  function startRefract() { if (rafId) return; monStart = 0; monFrames = 0; lastFrame = 0; rafId = requestAnimationFrame(tick); window.__refract.running = true; }
+  function stopRefract() { if (rafId) cancelAnimationFrame(rafId); rafId = 0; window.__refract.running = false; }
+
+  function setActive(v) {
+    active = v;
+    const run = active && !document.hidden;
+    document.body.classList.toggle("paused", !run);
+    applyGlass();
+    try { const pc = $("preview-frame").contentWindow.examClock; if (pc) pc.setActive(run); } catch (e) { }
+  }
+  document.addEventListener("visibilitychange", () => setActive(active));
+
+  // ---------- 预览时钟：直接运行时钟页面，配置跟随主题、制式、秒 ----------
+  function previewConfig() {
+    try {
+      const pc = $("preview-frame").contentWindow && $("preview-frame").contentWindow.examClock;
+      if (!pc) return;
+      // 预览只跟随主题、制式、秒；它自己的动态效果（背景漂移、冒号呼吸）关掉，省 CPU（实测约省 25% 单核）
+      pc.applyConfig({ theme: S.theme, hour12: S.hour12, showSeconds: S.showSeconds, effects: false,
+        fontScale: 1, examEnabled: false, showCountdown: false, exams: [] });
+      pc.setActive(active && !document.hidden);
+    } catch (e) { }
+  }
+  $("preview-frame").addEventListener("load", previewConfig);
+
+  // =====================================================================
+  // 拖动、关闭、键盘
+  // =====================================================================
+  document.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    const t = e.target;
+    if (t.closest("button, input, a, [role=switch]")) return;
+    if (t.closest("[data-drag]")) { e.preventDefault(); send({ type: "drag" }); }
+  });
+  let closing = false;
+  function close() {
+    if (closing) return;
+    closing = true;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // 正在输入的内容先保存
+    flushPending();
+    stopRefract();
+    document.body.classList.remove("opening");
+    document.body.classList.add("closing");
+    setTimeout(() => send({ type: "closeReady" }), 190);
+  }
+  $("close").addEventListener("click", close);
+  // Tab 在窗口内循环（到最后一个控件再按 Tab 回到第一个），焦点不会跑出窗口
+  function focusables(root) {
+    return [...(root || document).querySelectorAll('button, input, [tabindex="0"]')].filter(x =>
+      !x.disabled && x.tabIndex >= 0 && x.offsetParent !== null && getComputedStyle(x).visibility !== "hidden");
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {          // Esc 依次：关确认框 → 关菜单 → 收起编辑框 → 关闭窗口
+      e.preventDefault();
+      if (modalResolve) modalResolve(false);
+      else if (!$("exam-menu").hidden) closeMenu(true);
+      else if (ed) closeEditor(true);
+      else close();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z") && undoItems && !modalResolve && e.target.tagName !== "INPUT") { e.preventDefault(); doUndo(); return; }
+    if (modalResolve && e.key === "Enter" && e.target.tagName !== "BUTTON") { e.preventDefault(); return; }
+    if (e.key === "Tab") {
+      const f = focusables(modalResolve ? $("modal") : document); if (!f.length) return;
+      const i = f.indexOf(document.activeElement);
+      if (e.shiftKey ? i <= 0 : (i < 0 || i === f.length - 1)) {
+        e.preventDefault();
+        (e.shiftKey ? f[f.length - 1] : f[0]).focus();
+      }
+    }
+  });
+  const endOpening = () => document.body.classList.remove("opening");
+  $("ui").addEventListener("animationend", (e) => { if (e.animationName === "springIn") endOpening(); });
+  setTimeout(endOpening, 900); // 保底：动画事件没来（窗口当时不可见等）也去掉
+
+  // =====================================================================
+  // 主程序消息
+  // =====================================================================
+  if (host) {
+    host.addEventListener("message", (ev) => {
+      const m = ev.data;
+      if (!m || typeof m !== "object") return;
+      if (m.type === "init") { applyState(m.state, m.info); showPage(m.page || current); }
+      else if (m.type === "state") applyState(m.state, m.info);
+      else if (m.type === "saved") onSaved(m);
+      else if (m.type === "examResult") onExamResult(m);
+      else if (m.type === "active") setActive(!!m.value);
+      else if (m.type === "page") showPage(m.page);
+      else if (m.type === "close") close();   // Alt+F4 等由程序发起的关闭，同样先播动画、保存正在输入的内容
+    });
+  }
+
+  // 供测试调用
+  window.settingsUI = { applyState, setActive, showPage, set, get state() { return S; }, get info() { return INFO; }, close, renderExams,
+    get editing() { return ed ? { orig: ed.orig, date: ed.date } : null }, UNDO_MS };
+
+  showPage(current);
+  renderAll();
+  // 状态标签（未开始 / 进行中 / 已结束）和进行中的细进度线每 15 秒刷新一次（只改文字和一个 CSS 变量）
+  setInterval(() => { if (active && !document.hidden && current === "exam") renderExams(); }, 15000);
+  send({ type: "ready" });
+})();
+</script>
+</body>
+</html>

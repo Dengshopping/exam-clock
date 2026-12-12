@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>考场时钟</title>
+<title>@APP_NAME@</title>
 <style>
 /* =====================================================================
    一、样式变量（颜色、模糊、透明度都集中在这里，想微调就改这里）
@@ -387,7 +387,7 @@ body.no-effects #bar, body.no-effects #bar * { transition-duration: 0ms !importa
 <script>
 "use strict";
 /* =====================================================================
-   考场时钟页面逻辑
+   桌面时钟页面逻辑
    - 时间来源：每次刷新都重新读取系统时间 Date.now()，绝不自己累加秒数
    - 刷新节奏：对齐到系统时间的整秒边界，每秒一次
    - 考试状态：由“当前系统时间 + 考试场次列表”直接算出，不存在累计误差

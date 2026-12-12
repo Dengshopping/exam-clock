@@ -1,4 +1,5 @@
 using System.Drawing;
+using ExamClock.Models;
 using ExamClock.Services;
 using static ExamClock.Native.NativeMethods;
 
@@ -25,7 +26,7 @@ internal sealed class ClockForm : Form
     public ClockForm(AppController app)
     {
         _app = app;
-        Text = "考场时钟";
+        Text = AppInfo.Name;
         FormBorderStyle = FormBorderStyle.None;
         MaximizeBox = false;
         StartPosition = FormStartPosition.Manual;

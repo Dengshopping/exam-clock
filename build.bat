@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 rem ============================================================
-rem  考场时钟 重新打包脚本
+rem  桌面时钟 重新打包脚本
 rem  需要先安装 .NET 8 SDK：https://dotnet.microsoft.com/zh-cn/download/dotnet/8.0
 rem  打包结果：dist\ExamClock.exe（单文件，自带 .NET 运行库）
 rem ============================================================

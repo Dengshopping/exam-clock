@@ -8,6 +8,12 @@ namespace ExamClock.Models;
 public static class WebAssets
 {
     public const string ThemePlaceholder = "/*@THEME_VARS@*/";
+    /// <summary>页面里软件名的占位符（index.html、settings.html 的 &lt;title&gt;），由程序换成 AppInfo.Name</summary>
+    public const string AppNamePlaceholder = "@APP_NAME@";
+
+    /// <summary>把页面里的软件名占位符换成真正的软件名（软件名只在 AppInfo.cs 写一次）</summary>
+    public static string ApplyAppName(string html, string name) =>
+        html.Replace(AppNamePlaceholder, System.Net.WebUtility.HtmlEncode(name));
 
     /// <summary>从 index.html 里取出 “:root, body.theme-dark { … }” 和 “body.theme-light { … }” 两段 CSS；找不到返回 null</summary>
     public static string? ExtractThemeVars(string indexHtml)

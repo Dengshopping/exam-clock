@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- 考场时钟：C# + .NET 8 + Windows Forms + WebView2 -->
+  <!-- 桌面时钟：C# + .NET 8 + Windows Forms + WebView2 -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -16,8 +16,13 @@
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>1.0.0</Version>
-    <Product>考场时钟</Product>
-    <AssemblyTitle>考场时钟</AssemblyTitle>
+    <!-- exe 属性里的“产品版本”只显示 1.0.0，不附加“+Git 提交号”（同样的源码在不同提交上编译结果也相同） -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- 软件名只写在 Models\AppInfo.cs（const string Name）。编译时从那里读出来，作为 exe 属性里的“产品名称”和“文件说明”，这里不另写 -->
+    <AppInfoSource>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)Models\AppInfo.cs'))</AppInfoSource>
+    <AppDisplayName>$([System.Text.RegularExpressions.Regex]::Match($(AppInfoSource), 'const string Name = "([^"]+)"').Groups[1].Value)</AppDisplayName>
+    <Product>$(AppDisplayName)</Product>
+    <AssemblyTitle>$(AppDisplayName)</AssemblyTitle>
     <Company>ExamClock</Company>
     <Copyright>ExamClock</Copyright>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
@@ -46,7 +51,14 @@
     <EmbeddedResource Include="Web\index.html" LogicalName="ExamClock.Web.index.html" />
     <!-- 设置窗口（液态玻璃网页） -->
     <EmbeddedResource Include="Web\settings.html" LogicalName="ExamClock.Web.settings.html" />
+    <!-- “关于”页插图（原图在仓库根目录 assets\26500.png，这里是缩小后的 480×720 WebP） -->
+    <EmbeddedResource Include="Web\img\about.webp" LogicalName="ExamClock.Web.img.about.webp" />
     <EmbeddedResource Include="Assets\app.ico" LogicalName="ExamClock.Assets.app.ico" />
   </ItemGroup>
 
+  <!-- 读不到软件名时停止编译（避免 exe 属性里出现空的产品名） -->
+  <Target Name="CheckAppDisplayName" BeforeTargets="BeforeBuild">
+    <Error Condition="'$(AppDisplayName)' == ''" Text="没能从 Models\AppInfo.cs 读到软件名（const string Name）" />
+    <Message Importance="high" Text="软件名：$(AppDisplayName)" />
+  </Target>
 </Project>

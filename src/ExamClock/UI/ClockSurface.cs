@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Reflection;
 using System.Text.Json;
+using ExamClock.Models;
 using ExamClock.Services;
 using Microsoft.Web.WebView2.Core;
 
@@ -58,7 +59,7 @@ internal sealed class ClockSurface : IDisposable
         using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("ExamClock.Web.index.html")
                       ?? throw new InvalidOperationException("找不到内嵌的 index.html");
         using var r = new StreamReader(s);
-        return _html = r.ReadToEnd();
+        return _html = WebAssets.ApplyAppName(r.ReadToEnd(), AppInfo.Name); // 页面标题里的软件名来自 AppInfo
     }
 
     public async Task InitAsync(IntPtr parentHwnd, Color background, Rectangle bounds)

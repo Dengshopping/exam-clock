@@ -770,7 +770,7 @@ async function contrasts(browser, page, items) {
   });
 
   console.log('关于');
-  await test('“关于”在导航最下方（预览时钟和 5 个分类之下、版本号之上），内容居中：软件名、版本号、简介、作者、开发说明、项目地址', async () => {
+  await test('“关于”在导航最下方（预览时钟和 5 个分类之下、版本号之上）；左栏插图、右栏信息 + 终端卡片，不出滚动条', async () => {
     const p = await openSettings(browser, { page: 'about' });
     const box = async (s) => p.$eval(s, (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, b: r.bottom }; });
     const last = await box('#tab-general'), about = await box('#tab-about'), ver = await box('#nav-ver'), nav = await box('#nav');
@@ -783,14 +783,33 @@ async function contrasts(browser, page, items) {
     assert.equal(await p.textContent('#about-tagline'), ABOUT.tagline);
     assert.equal(await p.textContent('#about-author'), '作者' + ABOUT.author);
     assert.equal(await p.textContent('#about-credit'), ABOUT.credit);
-    assert.equal((await p.textContent('#about-repo')).trim(), ABOUT.repoUrl);
+    assert.equal((await p.textContent('#about-repo')).trim(), ABOUT.repoUrl.replace('https://', ''), '显示时省掉 https://');
+    assert.ok((await p.getAttribute('#about-repo', 'aria-label')).includes(ABOUT.repoUrl));
     assert.deepStrictEqual([ABOUT.name, ABOUT.version, ABOUT.tagline, ABOUT.author, ABOUT.credit, ABOUT.repoUrl],
       ['桌面时钟', '1.0.0', '考试倒计时桌面时钟', 'DeepClaude', '使用 Claude Code 辅助开发', 'https://github.com/DeepClaude-sys/exam-clock']);
-    // 居中：每一行的中心都在卡片中心附近；不溢出
-    const centers = await p.$$eval('#app-about > :not([hidden])', (els) => { const g = els[0].parentElement.getBoundingClientRect();
-      return els.map(e => { const r = e.getBoundingClientRect(); return [Math.abs(r.x + r.width / 2 - (g.x + g.width / 2)), r.right <= g.right + 0.5 && r.x >= g.x - 0.5]; }); });
-    assert.ok(centers.every(([d, inside]) => d < 1.5 && inside), JSON.stringify(centers));
-    assert.ok(await p.$eval('#pages', (e) => e.scrollWidth <= e.clientWidth), '不横向溢出');
+    // 布局：插图约 200px 宽在左；信息在右上；终端在右下；整个面板不出滚动条
+    const img = await box('#about-img'), info = await box('.about-info'), t = await box('#about-term'), panel = await box('#app-about');
+    assert.ok(Math.abs(img.w - 200) <= 2 && img.h > 380, '插图约 200px 宽：' + JSON.stringify(img));
+    assert.ok(info.x > img.x + img.w && t.x > img.x + img.w && t.y >= info.b, '信息和终端在右栏，终端在下');
+    assert.ok(t.b <= panel.b && img.b <= panel.b);
+    assert.ok(await p.$eval('#pages', (e) => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight), '不出滚动条');
+    // 终端里的每一行都完整显示（不被挤压、不被裁掉）
+    await p.emulateMedia({ reducedMotion: 'reduce' }); await p.evaluate(() => window.settingsUI.replayTerm()); // 停在最终画面
+    const clipped = await p.$$eval('#term-body .tx', (xs) => { const b = document.getElementById('term-body').getBoundingClientRect();
+      return xs.filter(x => { const r = x.getBoundingClientRect(); return r.right > b.right - 4 || r.bottom > b.bottom; }).map(x => x.textContent); });
+    assert.deepStrictEqual(clipped, []);
+    await p.close();
+  });
+
+  await test('软件名统一为“桌面时钟”：设置页面标题、预览时钟页面标题都来自 AppInfo（页面里只有占位符）', async () => {
+    const p = await openSettings(browser, { page: 'about' });
+    assert.equal(await p.title(), '桌面时钟 · 设置');
+    const f = p.frame({ url: /index\.html/ });
+    assert.ok(f, '找到预览时钟');
+    assert.equal(await f.title(), '桌面时钟');
+    assert.equal(await p.textContent('#about-name'), '桌面时钟');
+    const html = await p.content();
+    assert.ok(!html.includes('考场时钟') && !html.includes('@APP_NAME@'));
     await p.close();
   });
 
@@ -847,16 +866,17 @@ async function contrasts(browser, page, items) {
     const bad = [];
     for (const theme of ['dark', 'light']) {
       const p = await openSettings(browser, { state: { theme }, page: 'about', settle: 900 });
+      await p.emulateMedia({ reducedMotion: 'reduce' }); await p.evaluate(() => window.settingsUI.replayTerm()); // 终端停在最终画面再量
       const items = await p.evaluate(() => {
         const out = [];
-        for (const e of document.querySelectorAll('#app-about h2, #app-about .ver, #app-about .tagline, #app-about .author, #app-about .author b, #about-repo span, #app-about .hint, #app-about .credit, #tab-about, #page-title')) {
+        for (const e of document.querySelectorAll('#app-about h2, #app-about .ver, #app-about .tagline, #app-about .author, #app-about .author b, #about-repo span, #app-about .credit, #tab-about, #page-title, #term-body .ln, .term-head b')) {
           const r = e.getBoundingClientRect(); if (r.width < 4) continue;
           const cs = getComputedStyle(e), m = cs.color.match(/[\d.]+/g).map(Number);
           out.push({ s: e.id || e.className || e.tagName, text: e.textContent.trim().slice(0, 12), rgba: [m[0], m[1], m[2], m[3] ?? 1], box: { x: r.x, y: r.y, width: Math.min(r.width, 160), height: r.height } });
         }
         return out;
       });
-      assert.ok(items.length >= 9, '找到的文字太少：' + items.length);
+      assert.ok(items.length >= 20, '找到的文字太少：' + items.length);
       const crs = await contrasts(browser, p, items);
       items.forEach((b, i) => { if (!(crs[i] >= 4.5)) bad.push(`${theme} ${b.s}「${b.text}」${crs[i].toFixed(2)}`); });
       await p.close();
@@ -868,6 +888,169 @@ async function contrasts(browser, page, items) {
     await p.evaluate(() => window.settingsUI.renderAll && window.settingsUI.renderAll());
     assert.ok(await p.$eval('#about-repo', (e) => e.hidden), '没有网址时不显示按钮');
     assert.deepStrictEqual(errors, []);
+    await p.close();
+  });
+
+  console.log('关于页改版：浅色、插图、终端动画');
+  const lum = (p, x, y) => p.evaluate(async ({ x, y }) => 0, { x, y });
+  async function pixel(browser, p, x, y) {
+    const png = await p.screenshot({ clip: { x, y, width: 1, height: 1 } });
+    const dec = await browser.newPage();
+    const c = await dec.evaluate(async (b64) => { const i = new Image(); i.src = 'data:image/png;base64,' + b64; await i.decode();
+      const cv = document.createElement('canvas'); cv.width = cv.height = 1; const g = cv.getContext('2d'); g.drawImage(i, 0, 0); return [...g.getImageData(0, 0, 1, 1).data]; }, png.toString('base64'));
+    await dec.close();
+    const l = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * l(c[0]) + 0.7152 * l(c[1]) + 0.0722 * l(c[2]);
+  }
+  await test('“关于”页在深色、浅色主题下都是浅色（奶白暖色玻璃）；左侧导航、关闭按钮仍跟随全局主题；终端是深色块', async () => {
+    for (const theme of ['dark', 'light']) {
+      const p = await openSettings(browser, { state: { theme }, page: 'about', settle: 700 });
+      await p.evaluate(() => window.settingsUI.setActive(false));
+      const panel = await p.$eval('#app-about', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+      const t = await p.$eval('#term-body', (e) => { const r = e.getBoundingClientRect(); return { x: r.right - 6, y: r.bottom - 4 }; });
+      const bg = await pixel(browser, p, panel.x + panel.w - 10, panel.y + 10);
+      const nav = await pixel(browser, p, 30, 420);
+      const term = await pixel(browser, p, t.x, t.y);
+      assert.ok(bg > 0.8, theme + ' 关于页背景应为浅色：' + bg.toFixed(3));
+      assert.ok(term < 0.01, theme + ' 终端应为深色：' + term.toFixed(4));
+      if (theme === 'dark') assert.ok(nav < 0.15, '深色主题下导航仍是深色：' + nav.toFixed(3));
+      else assert.ok(nav > 0.6, '浅色主题下导航是浅色：' + nav.toFixed(3));
+      assert.equal(await p.evaluate(() => document.body.classList.contains('theme-dark')), theme === 'dark', '全局主题没被“关于”页改掉');
+      // 浅色颜色来自中央变量
+      const v = await p.evaluate(() => ['--about-bg', '--about-text', '--about-text-sub', '--about-link', '--term-bg'].map(k => getComputedStyle(document.documentElement).getPropertyValue(k).trim()));
+      assert.ok(v.every(Boolean), JSON.stringify(v));
+      assert.equal(await p.$eval('#about-name', (e) => getComputedStyle(e).color), 'rgb(42, 42, 48)');
+      await p.close();
+    }
+    const html = fs.readFileSync(path.resolve(__dirname, '../../src/ExamClock/Web/settings.html'), 'utf8');
+    const css = html.slice(html.indexOf('.about-panel {'), html.indexOf('/* ---------- 终端卡片'));
+    assert.ok(!/#[0-9a-f]{3,6}\b/i.test(css.replace(/\/\*[\s\S]*?\*\//g, '')), '关于页的颜色不写死，都用变量');
+  });
+
+  await test('插图：打包在程序里（不联网），只在打开“关于”页时加载、离开后释放；圆角卡片、alt“应用插图”；480×720、≤ 300KB', async () => {
+    const f = path.resolve(__dirname, '../../src/ExamClock/Web/img/about.webp');
+    assert.ok(fs.statSync(f).size <= 300 * 1024, '大小 ' + fs.statSync(f).size);
+    assert.ok(fs.existsSync(path.resolve(__dirname, '../../assets/26500.png')), '原图保存在 assets/');
+    const p = await openSettings(browser, { page: 'exam' });
+    const reqs = []; p.on('request', (r) => reqs.push(new URL(r.url()).pathname));
+    await p.waitForTimeout(300);
+    assert.equal(await p.getAttribute('#about-img', 'src'), null, '没打开“关于”时不加载');
+    assert.ok(!reqs.includes('/img/about.webp'));
+    await p.click('#tab-about');
+    await p.waitForFunction(() => document.getElementById('about-img').complete && document.getElementById('about-img').naturalWidth > 0);
+    assert.deepStrictEqual(await p.$eval('#about-img', (i) => [i.naturalWidth, i.naturalHeight, i.alt]), [480, 720, '应用插图']);
+    assert.ok(reqs.includes('/img/about.webp'));
+    assert.ok(reqs.every(u => !/^https?:\/\/(?!examclock\.local)/.test(u)));
+    const art = await p.$eval('.about-art', (e) => { const c = getComputedStyle(e); return [c.borderTopLeftRadius, c.boxShadow !== 'none', c.borderTopWidth]; });
+    assert.deepStrictEqual(art, ['16px', true, '1px']);
+    assert.deepStrictEqual(await p.$eval('#about-img', (i) => i.getAnimations().length), 0, '图片没有动画');
+    await p.click('#tab-general');
+    assert.equal(await p.getAttribute('#about-img', 'src'), null, '离开后释放');
+    await p.close();
+  });
+
+  await test('终端动画：提示“给桌面时钟加一个功能” → 思考中 → 本项目真实代码 → ✓ 构建成功 → ✓ 测试通过 → “由 DeepClaude 与 Claude Code 共同制作”', async () => {
+    const p = await openSettings(browser, { page: 'about' });
+    const lines = await p.$$eval('#term-body .ln', (l) => l.map(x => x.textContent.replace(/\s+$/, '')));
+    assert.equal(lines[0], '❯ 给' + ABOUT.name + '加一个功能');
+    assert.match(lines[1], /思考中/);
+    assert.equal(lines.at(-3), '✓ 构建成功'); assert.equal(lines.at(-2), '✓ 测试通过');
+    assert.equal(lines.at(-1), '由 ' + ABOUT.author + ' 与 Claude Code 共同制作 ♥');
+    const index = fs.readFileSync(path.resolve(__dirname, '../../src/ExamClock/Web/index.html'), 'utf8');
+    const code = lines.slice(2, -3);
+    assert.ok(code.length >= 6);
+    for (const c of code) assert.ok(index.includes(c.trim()), '不是本项目的代码：' + c);
+    assert.equal(await p.$eval('.term-head b', (b) => b.textContent), 'claude-code');
+    assert.equal(await p.$$eval('.term-head i', (x) => x.length), 3);
+    // 关键字用强调色
+    const accent = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+    assert.ok(await p.$eval('#term-body .k', (k) => getComputedStyle(k).color) !== 'rgb(228, 228, 234)', '关键字有颜色');
+    assert.ok(accent);
+    // 时间线：开始时只有第一行；约 10 秒内全部出现
+    const vis = () => p.$$eval('#term-body .ln', (l) => l.map(x => +getComputedStyle(x).opacity > 0.5));
+    await p.waitForTimeout(150);
+    assert.deepStrictEqual((await vis()).filter(Boolean).length <= 1, true);
+    await p.waitForTimeout(9800);
+    assert.ok((await vis()).every(Boolean), '约 10 秒内全部出现');
+    await p.close();
+  });
+
+  await test('终端动画只在“关于”页可见时运行：切到别的分类 / 窗口被挡住 / 关闭时，计时器全部停止、画面回到开头；回来后从头开始；点击立即重播；播完停 3 秒淡出后循环', async () => {
+    const p = await openSettings(browser, { page: 'about', time: '2026-12-11T15:12:30' });
+    const st = () => p.evaluate(() => ({ running: window.__about.running, timer: !!window.__about.timer, loops: window.__about.loops,
+      anims: document.getElementById('about-term').getAnimations({ subtree: true }).length,
+      shown: [...document.querySelectorAll('#term-body .ln')].filter(x => getComputedStyle(x).opacity !== '0').length }));
+    let s = await st();
+    assert.ok(s.running && s.timer && s.shown >= 1, JSON.stringify(s));
+    const l0 = s.loops;
+    await p.clock.runFor(5000);
+    assert.ok((await st()).shown >= 3, '在播放');
+    await p.click('#tab-remind');
+    s = await st(); assert.ok(!s.running && !s.timer && s.anims === 0 && s.shown === 0, '切走后全部停止、回到开头 ' + JSON.stringify(s));
+    await p.clock.runFor(20000);
+    assert.equal((await st()).loops, l0, '切走后不再计时');
+    await p.click('#tab-about');
+    s = await st(); assert.ok(s.running && s.loops === l0 + 1 && s.shown === 1, '回来后从头开始 ' + JSON.stringify(s));
+    await p.evaluate(() => window.settingsUI.setActive(false));
+    s = await st(); assert.ok(!s.running && !s.timer && s.shown === 0, '被挡住时停止');
+    await p.evaluate(() => window.settingsUI.setActive(true));
+    s = await st(); assert.ok(s.running && s.loops === l0 + 2, '恢复后从头开始');
+    await p.clock.runFor(3000);
+    await p.click('#about-term');
+    s = await st(); assert.ok(s.running && s.loops === l0 + 3 && s.shown === 1, '点击立即重播');
+    await p.focus('#about-term'); await p.keyboard.press('Enter');
+    s = await st(); assert.equal(s.loops, l0 + 4, '回车也能重播');
+    // 一轮约 10 秒，播完停 3 秒，淡出后自动重播
+    const { endMs, HOLD, FADE } = await p.evaluate(() => ({ endMs: window.__about.endMs, HOLD: window.__about.HOLD, FADE: window.__about.FADE }));
+    assert.ok(endMs > 8500 && endMs < 10500, '一轮约 10 秒：' + endMs);
+    await p.clock.runFor(endMs + HOLD - 150);
+    s = await st(); assert.equal(s.loops, l0 + 4, '停 3 秒期间不重播');
+    assert.equal(await p.$eval('.term-shell', (e) => getComputedStyle(e).opacity), '1');
+    await p.clock.runFor(150 + FADE / 2);
+    assert.ok(+(await p.$eval('.term-shell', (e) => getComputedStyle(e).opacity)) < 1, '淡出中');
+    await p.clock.runFor(FADE);
+    s = await st(); assert.equal(s.loops, l0 + 5, '淡出后循环');
+    await p.evaluate(() => window.settingsUI.close());
+    s = await st(); assert.ok(!s.running && !s.timer, '关闭时停止');
+    await p.close();
+  });
+
+  await test('系统“减少动画”：直接显示最终画面，不循环、没有计时器', async () => {
+    const p = await openSettings(browser, { page: 'exam' });
+    await p.emulateMedia({ reducedMotion: 'reduce' });
+    await p.click('#tab-about');
+    const s = await p.evaluate(() => ({ running: window.__about.running, timer: !!window.__about.timer, final: window.__about.final,
+      anims: document.getElementById('about-term').getAnimations({ subtree: true }).length,
+      vis: [...document.querySelectorAll('#term-body .ln')].every(x => getComputedStyle(x).opacity === '1') }));
+    assert.deepStrictEqual(s, { running: false, timer: false, final: true, anims: 0, vis: true });
+    await p.close();
+  });
+
+  await test('关于页的动画只改 transform 和 opacity；动起来时最多约 16 次/秒、其余时间不刷新；没有 CSS 无限动画、没有声音、不联网', async () => {
+    const p = await openSettings(browser, { page: 'exam' });
+    await p.evaluate(() => {
+      window.__mut = { props: new Set(), times: [] };
+      new MutationObserver((ms) => { window.__mut.times.push(performance.now());
+        for (const m of ms) { const st = m.target.style; for (let i = 0; i < st.length; i++) window.__mut.props.add(st[i]); } })
+        .observe(document.getElementById('about-term'), { subtree: true, attributes: true, attributeFilter: ['style'] });
+    });
+    await p.click('#tab-about');
+    await p.waitForTimeout(10500);
+    const r = await p.evaluate(() => ({ props: [...window.__mut.props], times: window.__mut.times,
+      anims: document.getAnimations().filter(a => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('#app-about')).length }));
+    assert.ok(r.props.length > 0 && r.props.every(x => x === 'opacity' || x === 'transform'), '只改了：' + r.props);
+    let maxPerSec = 0;
+    for (const t of r.times) maxPerSec = Math.max(maxPerSec, r.times.filter(x => x >= t && x < t + 1000).length);
+    assert.ok(maxPerSec <= 20, '每秒最多刷新 ' + maxPerSec + ' 次');
+    // 播完到重播之间（停 3 秒）完全不刷新
+    const last = r.times.at(-1);
+    await p.waitForTimeout(1500);
+    assert.equal(await p.evaluate((l) => window.__mut.times.filter(x => x > l).length, last), 0, '停住时不刷新');
+    assert.equal(r.anims, 0, '没有 CSS 动画在跑');
+    const html = fs.readFileSync(path.resolve(__dirname, '../../src/ExamClock/Web/settings.html'), 'utf8');
+    const m = html.match(/@keyframes aboutIn \{([^@]*?)\}\s*\n/);
+    assert.ok(m && [...m[1].matchAll(/([a-z-]+)\s*:/g)].every(x => x[1] === 'opacity' || x[1] === 'transform'), '切换到“关于”页的过渡也只用 opacity/transform');
+    for (const s of ['new Audio', 'AudioContext', '<audio', 'fetch(', 'XMLHttpRequest']) assert.ok(!html.includes(s), s);
     await p.close();
   });
 

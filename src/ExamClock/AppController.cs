@@ -50,7 +50,7 @@ internal sealed class AppController : ApplicationContext
         _tray = new NotifyIcon
         {
             Icon = AppIcon.Small(),
-            Text = "考场时钟",
+            Text = AppInfo.Name,
             ContextMenuStrip = _menu,
             Visible = true,
         };
@@ -166,7 +166,7 @@ internal sealed class AppController : ApplicationContext
         {
             Log.Error("时钟画面初始化失败", ex);
             MessageBox.Show("时钟画面（WebView2）初始化失败：\n\n" + ex.Message + "\n\n请尝试重新安装 Microsoft Edge WebView2 运行库后重新打开本软件。",
-                "考场时钟", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -219,9 +219,9 @@ internal sealed class AppController : ApplicationContext
         string msg = "无法进入动态桌面壁纸模式，已自动切回普通窗口模式。\n\n原因：" + reason +
                      "\n\n可能是当前 Windows 版本的桌面结构不受支持，或资源管理器（Explorer）未正常运行。详细信息已记录在日志中。";
         if (userInitiated)
-            MessageBox.Show(msg, "考场时钟", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(msg, AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         else if (!ExamRules.IsExamRunning(Settings, DateTime.Now)) // 考试进行中不弹任何通知
-            _tray.ShowBalloonTip(8000, "考场时钟", "动态壁纸模式启动失败，已切回窗口模式。", ToolTipIcon.Warning);
+            _tray.ShowBalloonTip(8000, AppInfo.Name, "动态壁纸模式启动失败，已切回窗口模式。", ToolTipIcon.Warning);
     }
 
     private void ExitWallpaper(bool showWindow = true)

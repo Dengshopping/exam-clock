@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using ExamClock.Models;
 using ExamClock.Services;
 using Microsoft.Web.WebView2.Core;
 
@@ -67,9 +68,9 @@ internal static class Program
 
         Log.Warn("未检测到 WebView2 运行库");
         var r = MessageBox.Show(
-            "考场时钟需要 Microsoft Edge WebView2 运行库来显示时钟画面，但这台电脑上没有检测到它。\n\n" +
+            AppInfo.Name + "需要 Microsoft Edge WebView2 运行库来显示时钟画面，但这台电脑上没有检测到它。\n\n" +
             "Windows 11 和已更新的 Windows 10 一般都自带；如果没有，可以免费安装（微软官方，约 2 MB）。\n\n" +
-            "点击“是”：用浏览器下载微软官方安装程序，下载后双击运行，装好后再重新打开考场时钟。\n" +
+            "点击“是”：用浏览器下载微软官方安装程序，下载后双击运行，装好后再重新打开" + AppInfo.Name + "。\n" +
             "点击“否”：退出。\n\n" +
             "（没有网络的电脑：可在其他电脑上从微软官网下载“WebView2 运行库独立安装程序（离线版）”，拷贝过来安装。）",
             "缺少 WebView2 运行库", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
@@ -78,7 +79,7 @@ internal static class Program
             try { Process.Start(new ProcessStartInfo(WebView2Download) { UseShellExecute = true }); }
             catch (Exception ex)
             {
-                MessageBox.Show("无法打开浏览器，请手动访问：\n" + WebView2Download + "\n\n" + ex.Message, "考场时钟");
+                MessageBox.Show("无法打开浏览器，请手动访问：\n" + WebView2Download + "\n\n" + ex.Message, AppInfo.Name);
             }
         }
         return false;

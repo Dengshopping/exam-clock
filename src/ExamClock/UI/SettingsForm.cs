@@ -42,7 +42,7 @@ internal sealed class SettingsForm : Form
     {
         _app = app;
         _page = page;
-        Text = "考场时钟 · 设置";
+        Text = AppInfo.Name + " · 设置";
         Icon = AppIcon.Get();
         FormBorderStyle = FormBorderStyle.None;
         MaximizeBox = false;
@@ -184,7 +184,7 @@ internal sealed class SettingsForm : Form
             Log.Error("设置窗口（WebView2）初始化失败", ex);
             _showGuard.Stop();
             MessageBox.Show("设置窗口打开失败：\n\n" + ex.Message + "\n\n可以先用右键菜单调整常用设置；如果一直失败，请重新安装 Microsoft Edge WebView2 运行库。",
-                "考场时钟", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             _allowClose = true;
             Close();
         }
@@ -197,6 +197,15 @@ internal sealed class SettingsForm : Form
         try
         {
             string path = new Uri(e.Request.Uri).AbsolutePath;
+            if (path == "/img/about.webp")
+            {
+                // “关于”页插图：打包在 exe 里，不联网。每次打开“关于”页时由网页请求，离开后网页释放
+                var img = Assembly.GetExecutingAssembly().GetManifestResourceStream("ExamClock.Web.img.about.webp");
+                e.Response = img == null
+                    ? _env!.CreateWebResourceResponse(null, 404, "Not Found", "")
+                    : _env!.CreateWebResourceResponse(img, 200, "OK", "Content-Type: image/webp\r\nCache-Control: no-store");
+                return;
+            }
             string? body = path switch
             {
                 "/settings.html" => SettingsHtml(),
@@ -219,7 +228,7 @@ internal sealed class SettingsForm : Form
                       ?? throw new InvalidOperationException("找不到内嵌的 settings.html");
         using var r = new StreamReader(s);
         string raw = r.ReadToEnd();
-        string html = WebAssets.BuildSettingsHtml(raw, ClockSurface.LoadHtml());
+        string html = WebAssets.ApplyAppName(WebAssets.BuildSettingsHtml(raw, ClockSurface.LoadHtml()), AppInfo.Name);
         if (ReferenceEquals(html, raw) || html == raw) Log.Warn("没能从 index.html 取到主题变量，设置窗口使用自带的后备颜色");
         return _settingsHtml = html;
     }

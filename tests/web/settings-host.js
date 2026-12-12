@@ -16,7 +16,8 @@ function extractThemeVars(indexHtml) {
 function buildSettingsHtml() {
   const s = fs.readFileSync(path.join(WEB, 'settings.html'), 'utf8');
   const v = extractThemeVars(fs.readFileSync(path.join(WEB, 'index.html'), 'utf8'));
-  return v ? s.replace('/*@THEME_VARS@*/', '/* 以下变量取自 index.html */\n' + v) : s;
+  const r = v ? s.replace('/*@THEME_VARS@*/', '/* 以下变量取自 index.html */\n' + v) : s;
+  return applyAppName(r);
 }
 
 const DEFAULT_STATE = {
@@ -34,9 +35,11 @@ function readAbout() {
   return { name: c('Name'), version: ver, tagline: c('Tagline'), author: c('Author'), credit: c('Credit'), repoUrl: c('RepoUrl') };
 }
 const ABOUT = readAbout();
+// 与 WebAssets.ApplyAppName 相同：页面标题里的 @APP_NAME@ 换成 AppInfo.Name
+function applyAppName(html) { return html.split('@APP_NAME@').join(ABOUT.name); }
 const DEFAULT_INFO = {
   about: ABOUT,
-  version: ABOUT.version, settingsPath: '%AppData%\\ExamClock\\settings.json', logPath: 'D:\\考场时钟\\logs',
+  version: ABOUT.version, settingsPath: '%AppData%\\ExamClock\\settings.json', logPath: 'D:\\桌面时钟\\logs',
   monitors: [{ key: '', name: '主显示器（默认）' }, { key: '\\\\.\\DISPLAY1', name: '显示器 1（主）  1920×1080' }, { key: '\\\\.\\DISPLAY2', name: '显示器 2  1280×1024' }],
   wallpaperActive: false, winRadius: 8,
 };
@@ -48,7 +51,8 @@ async function openSettings(browser, opts = {}) {
   await page.route(ORIGIN + '/**', (route) => {
     const p = new URL(route.request().url()).pathname;
     if (p === '/settings.html') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: buildSettingsHtml() });
-    if (p === '/index.html') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: fs.readFileSync(path.join(WEB, 'index.html'), 'utf8') });
+    if (p === '/img/about.webp') return route.fulfill({ contentType: 'image/webp', body: fs.readFileSync(path.join(WEB, 'img/about.webp')) });
+    if (p === '/index.html') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: applyAppName(fs.readFileSync(path.join(WEB, 'index.html'), 'utf8')) });
     return route.fulfill({ status: 404, body: '' });
   });
   const state = Object.assign({}, DEFAULT_STATE, opts.state || {});

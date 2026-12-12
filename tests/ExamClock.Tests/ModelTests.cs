@@ -495,3 +495,105 @@ public class AppInfoTests
         }
     }
 }
+
+public class AppNameTests
+{
+    private static string Root()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "src", "ExamClock", "ExamClock.csproj"))) dir = dir.Parent;
+        return dir!.FullName;
+    }
+    private static IEnumerable<string> SourceFiles(string root) =>
+        Directory.GetFiles(Path.Combine(root, "src", "ExamClock"), "*.*", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+            .Where(f => f.EndsWith(".cs") || f.EndsWith(".html") || f.EndsWith(".csproj") || f.EndsWith(".manifest"));
+
+    [Fact] public void Name_is_desktop_clock_and_written_only_in_AppInfo()
+    {
+        Assert.Equal("桌面时钟", AppInfo.Name);
+        string root = Root();
+        foreach (var f in SourceFiles(root))
+        {
+            string t = File.ReadAllText(f);
+            Assert.False(t.Contains("考场时钟"), Path.GetFileName(f) + " 里还有旧名字");
+            if (Path.GetFileName(f) is "AppInfo.cs") continue;
+            // 页面逻辑注释里的说明文字除外：显示用的名字只能来自 AppInfo.Name
+            var lines = t.Split('\n').Where(l => l.Contains(AppInfo.Name) && !l.TrimStart().StartsWith("//") && !l.TrimStart().StartsWith("<!--") && !l.TrimStart().StartsWith("*") && !l.Contains("页面逻辑"));
+            Assert.True(!lines.Any(), Path.GetFileName(f) + " 里写死了软件名：" + string.Join(" | ", lines));
+        }
+    }
+
+    [Fact] public void Exe_properties_take_name_from_AppInfo()
+    {
+        string csproj = File.ReadAllText(Path.Combine(Root(), "src", "ExamClock", "ExamClock.csproj"));
+        Assert.Contains(@"Models\AppInfo.cs", csproj);
+        Assert.Contains("<Product>$(AppDisplayName)</Product>", csproj);
+        Assert.Contains("<AssemblyTitle>$(AppDisplayName)</AssemblyTitle>", csproj);
+        // 与 csproj 里相同的读取规则
+        var m = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(Path.Combine(Root(), "src", "ExamClock", "Models", "AppInfo.cs")), "const string Name = \"([^\"]+)\"");
+        Assert.Equal(AppInfo.Name, m.Groups[1].Value);
+    }
+
+    [Fact] public void Internal_names_and_paths_unchanged()
+    {
+        string root = Root();
+        string csproj = File.ReadAllText(Path.Combine(root, "src", "ExamClock", "ExamClock.csproj"));
+        Assert.Contains("<AssemblyName>ExamClock</AssemblyName>", csproj);
+        Assert.Contains("<RootNamespace>ExamClock</RootNamespace>", csproj);
+        Assert.EndsWith(Path.DirectorySeparatorChar + "ExamClock", SettingsStore.DefaultDirectory);
+        string log = File.ReadAllText(Path.Combine(root, "src", "ExamClock", "Services", "Log.cs"));
+        Assert.Contains("LocalApplicationData), \"ExamClock\")", log);
+        string auto = File.ReadAllText(Path.Combine(root, "src", "ExamClock", "Services", "AutoStart.cs"));
+        Assert.Contains("ValueName = \"ExamClock\"", auto);
+        string prog = File.ReadAllText(Path.Combine(root, "src", "ExamClock", "Program.cs"));
+        Assert.Contains(@"Local\ExamClock.SingleInstance.7F3A", prog);
+    }
+
+    [Fact] public void Page_titles_use_placeholder()
+    {
+        string web = Path.Combine(Root(), "src", "ExamClock", "Web");
+        Assert.Contains("<title>@APP_NAME@</title>", File.ReadAllText(Path.Combine(web, "index.html")));
+        Assert.Contains("<title>@APP_NAME@ · 设置</title>", File.ReadAllText(Path.Combine(web, "settings.html")));
+        Assert.Equal("<title>桌面时钟 · 设置</title>", WebAssets.ApplyAppName("<title>@APP_NAME@ · 设置</title>", AppInfo.Name));
+        Assert.Equal("<title>a&lt;b&gt;</title>", WebAssets.ApplyAppName("<title>@APP_NAME@</title>", "a<b>"));
+    }
+}
+
+public class AboutArtTests
+{
+    private static string Root()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "src", "ExamClock", "ExamClock.csproj"))) dir = dir.Parent;
+        return dir!.FullName;
+    }
+
+    [Fact] public void Illustration_is_embedded_small_webp_and_original_kept()
+    {
+        string root = Root();
+        string webp = Path.Combine(root, "src", "ExamClock", "Web", "img", "about.webp");
+        var bytes = File.ReadAllBytes(webp);
+        Assert.True(bytes.Length <= 300 * 1024, "插图 " + bytes.Length + " 字节");
+        Assert.Equal("RIFF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
+        Assert.Equal("WEBP", System.Text.Encoding.ASCII.GetString(bytes, 8, 4));
+        // VP8 有损格式：宽高在第 26～29 字节（各 14 位）
+        Assert.Equal("VP8 ", System.Text.Encoding.ASCII.GetString(bytes, 12, 4));
+        int w = (bytes[26] | bytes[27] << 8) & 0x3FFF, h = (bytes[28] | bytes[29] << 8) & 0x3FFF;
+        Assert.Equal((480, 720), (w, h));
+        Assert.True(File.Exists(Path.Combine(root, "assets", "26500.png")), "原图保存在 assets/26500.png");
+        string csproj = File.ReadAllText(Path.Combine(root, "src", "ExamClock", "ExamClock.csproj"));
+        Assert.Contains(@"<EmbeddedResource Include=""Web\img\about.webp"" LogicalName=""ExamClock.Web.img.about.webp"" />", csproj);
+        string form = File.ReadAllText(Path.Combine(root, "src", "ExamClock", "UI", "SettingsForm.cs"));
+        Assert.Contains("\"/img/about.webp\"", form);
+        Assert.Contains("ExamClock.Web.img.about.webp", form);
+    }
+
+    [Fact] public void About_page_texts_still_come_from_AppInfo()
+    {
+        string html = File.ReadAllText(Path.Combine(Root(), "src", "ExamClock", "Web", "settings.html"));
+        foreach (var s in new[] { AppInfo.Name, AppInfo.Author, AppInfo.RepoUrl, AppInfo.Tagline, AppInfo.Credit }) Assert.DoesNotContain(s, html);
+        Assert.Contains("alt: \"应用插图\"", html);
+        Assert.Contains("prefers-reduced-motion", html);
+    }
+}
